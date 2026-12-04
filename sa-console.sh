@@ -32,7 +32,7 @@
 set -u
 
 # 控制台自身版本（与 app.py 的 VERSION 相互独立；发布新版时同步更新）
-CONSOLE_VER="1.9.4"
+CONSOLE_VER="1.9.5"
 
 # GitHub 仓库（用于版本检查 / 升级 / 回滚）
 GITHUB_REPO="gg4midas/site_analytics"
@@ -106,15 +106,21 @@ find_pids() {
   if command -v ss >/dev/null 2>&1; then
     # 找到监听该端口的行（端口后必须非数字，避免 8899 误匹配 88999），再提取其中的 pid=
     pids=$(ss -ltnp 2>/dev/null | grep -E "[:.]${p}([^0-9]|$)" | grep -oE 'pid=[0-9]+' | sed 's/pid=//' | sort -u)
-  elif command -v lsof >/dev/null 2>&1; then
+  fi
+  if [ -z "$pids" ] && command -v lsof >/dev/null 2>&1; then
     pids=$(lsof -ti :"${p}" 2>/dev/null | sort -u)
   fi
   if [ -z "$pids" ]; then
     # 兜底必须限定到本安装目录，否则宝塔这类多应用机器上会误杀同机其它 app.py 进程。
-    # start.sh 用相对路径启动，cmdline 里没有安装目录，故用 /proc/<pid>/cwd 判定。
-    local pid cwd cands=""
+    # 优先看 cmdline 是否含本安装目录的绝对路径（systemd 单元就是这种）；
+    # start.sh 用相对路径启动时再看 /proc/<pid>/cwd（某些容器里 readlink 会返回空）。
+    local pid cwd cmd cands=""
     for pid in $(pgrep -f "[a]pp.py" 2>/dev/null); do
-      cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || continue
+      cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null) || cmd=""
+      case "$cmd" in
+        *"$INSTALL_DIR/app.py"*) cands="$cands $pid"; continue;;
+      esac
+      cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || cwd=""
       [ "$cwd" = "$INSTALL_DIR" ] && cands="$cands $pid"
     done
     pids="$cands"
