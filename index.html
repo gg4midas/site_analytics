@@ -21,7 +21,7 @@
       <div class="seg-group" data-i18n-attr="title:站点">
         <select id="selSite" onchange="onSiteChange()"><option value="" data-i18n="加载中…">加载中…</option></select>
         <span class="seg-sep"></span>
-        <button class="icon-btn adm" onclick="openSiteManager()" data-i18n-attr="title:站点管理" title="站点管理" aria-label="站点管理">＋</button>
+        <button class="icon-btn adm" data-act="site-manager" data-i18n-attr="title:站点管理" title="站点管理" aria-label="站点管理">＋</button>
       </div>
       <div class="seg-group" data-i18n-attr="title:时间范围">
         <select id="selRange" onchange="onRangeChange()"></select>
@@ -29,7 +29,7 @@
           <input type="date" id="dateStart" onchange="syncCustomRange()" aria-label="开始日期">
           <span class="range-sep" data-i18n="至">至</span>
           <input type="date" id="dateEnd" onchange="syncCustomRange()" aria-label="结束日期">
-          <button class="btn" onclick="applyCustomRange()" data-i18n="应用">应用</button>
+          <button class="btn" data-act="apply-range" data-i18n="应用">应用</button>
         </span>
       </div>
     </div>
@@ -38,19 +38,19 @@
 
     <!-- 二级 · 图标工具条：刷新 / 自动刷新状态 / 语言 / 主题；三级 · 账户收纳进头像下拉 -->
     <div class="toolbar">
-      <button class="icon-btn" id="btnRefresh" onclick="manualRefresh()" data-i18n-attr="title:刷新" title="刷新" aria-label="刷新">⟳</button>
+      <button class="icon-btn" id="btnRefresh" data-act="refresh" data-i18n-attr="title:刷新" title="刷新" aria-label="刷新">⟳</button>
       <span id="autoRefreshIndicator" class="refresh-indicator" data-i18n-attr="title:自动刷新中（查看访客详情时会自动暂停）" title="自动刷新中"></span>
       <span class="tool-sep"></span>
-      <button class="icon-btn" id="langToggle" onclick="switchLang(SA_LANG==='en'?'zh':'en')" data-i18n-attr="title:语言" title="语言" aria-label="语言">EN</button>
-      <button class="icon-btn" id="btnTheme" onclick="toggleTheme()" title="主题" aria-label="主题">☾</button>
+      <button class="icon-btn" id="langToggle" data-act="lang" data-i18n-attr="title:语言" title="语言" aria-label="语言">EN</button>
+      <button class="icon-btn" id="btnTheme" data-act="theme" title="主题" aria-label="主题">☾</button>
       <span class="hud-clock" id="hudClock" aria-label="clock">--:--:--</span>
       <span id="userArea" class="user-area" style="display:none">
-        <button class="icon-btn avatar" id="btnUserMenu" onclick="toggleUserMenu(event)" data-i18n-attr="title:账户" title="账户" aria-label="账户" aria-haspopup="true"></button>
+        <button class="icon-btn avatar" id="btnUserMenu" data-act="usermenu" data-i18n-attr="title:账户" title="账户" aria-label="账户" aria-haspopup="true"></button>
         <div class="menu" id="userMenu" style="display:none" role="menu">
           <div class="menu-head"><span id="whoami"></span></div>
-          <button class="menu-item adm" onclick="openUsers(); closeUserMenu();" data-i18n="用户管理">用户管理</button>
-          <button class="menu-item" onclick="changeMyPwd(); closeUserMenu();" data-i18n="改密码">改密码</button>
-          <button class="menu-item danger" onclick="closeUserMenu(); logout();" data-i18n="退出">退出</button>
+          <button class="menu-item adm" data-act="users" data-i18n="用户管理">用户管理</button>
+          <button class="menu-item" data-act="mypwd" data-i18n="改密码">改密码</button>
+          <button class="menu-item danger" data-act="logout" data-i18n="退出">退出</button>
         </div>
       </span>
     </div>
@@ -59,32 +59,32 @@
   <div class="nav" id="nav">
     <div class="nav-left" id="navLeft">
       <div class="nav-island" id="navIsland"></div>
-      <button data-tab="overview" class="active" onclick="switchTab('overview')">
+      <button data-tab="overview" class="active" data-act="tab" data-a1="overview">
         <span class="tab-idx">01</span>
         <svg class="tab-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11 L6 7 L9 9 L14 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
         <span class="tab-label" data-i18n="概览">概览</span>
       </button>
-      <button data-tab="visitors" onclick="switchTab('visitors')">
+      <button data-tab="visitors" data-act="tab" data-a1="visitors">
         <span class="tab-idx">02</span>
         <svg class="tab-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 13c0-2.5 1.8-4 4-4s4 1.5 4 4" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="6" r="1.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
         <span class="tab-label" data-i18n="访客">访客</span>
       </button>
-      <button data-tab="content" onclick="switchTab('content')">
+      <button data-tab="content" data-act="tab" data-a1="content">
         <span class="tab-idx">03</span>
         <svg class="tab-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 6h6M5 9h6M5 11.5h3" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
         <span class="tab-label" data-i18n="内容">内容</span>
       </button>
-      <button data-tab="perf" onclick="switchTab('perf')">
+      <button data-tab="perf" data-act="tab" data-a1="perf">
         <span class="tab-idx">04</span>
         <svg class="tab-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12h2.5l2-6 2.5 8 2-5H14" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
         <span class="tab-label" data-i18n="性能">性能</span>
       </button>
-      <button data-tab="sources" onclick="switchTab('sources')">
+      <button data-tab="sources" data-act="tab" data-a1="sources">
         <span class="tab-idx">05</span>
         <svg class="tab-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
         <span class="tab-label" data-i18n="来源">来源</span>
       </button>
-      <button data-tab="realtime" onclick="switchTab('realtime')">
+      <button data-tab="realtime" data-act="tab" data-a1="realtime">
         <span class="tab-idx">06</span>
         <svg class="tab-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>
         <span class="tab-label" data-i18n="实时监控">实时监控</span>
@@ -102,7 +102,7 @@
       <h2 data-i18n="访问分析摘要">访问分析摘要</h2>
       <div class="kpis" id="kpis"></div>
       <div class="blocked-note" id="blockedNote" style="display:none">
-        <button type="button" class="blocked-note-btn" id="blockedNoteBtn" aria-expanded="false" aria-controls="blockedNoteDetail" onclick="toggleBlockedNote()">
+        <button type="button" class="blocked-note-btn" id="blockedNoteBtn" aria-expanded="false" aria-controls="blockedNoteDetail" data-act="blocked-note">
           <span class="blocked-note-arrow" id="blockedNoteArrow">▸</span><span class="blocked-note-summary" id="blockedNoteSummary"></span><span class="blocked-note-hint" id="blockedNoteHint"></span>
         </button>
         <div class="blocked-note-detail" id="blockedNoteDetail" style="display:none"></div>
@@ -154,7 +154,7 @@
 
   <!-- 访客 -->
   <section id="tab-visitors" style="display:none">
-    <div class="section card inquiry-block" id="inquiryCard" onclick="toggleInquiryFilter()" title="点击仅查看潜在目标访客">
+    <div class="section card inquiry-block" id="inquiryCard" data-act="inquiry" title="点击仅查看潜在目标访客">
       <div class="inquiry-left">
         <div class="inquiry-title"><span class="dot"></span><span data-i18n="潜在目标访客">潜在目标访客</span></div>
         <div class="inquiry-sub" data-i18n="访问 URL 含产品页（/product、/products 等）或联系页（contact 等）及其法/德/意/荷/西/日/韩多语种变体的访客，视为潜在目标访客">访问 URL 含产品页（/product、/products 等）或联系页（contact 等）及其法/德/意/荷/西/日/韩多语种变体的访客，视为潜在目标访客</div>
@@ -283,18 +283,18 @@
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="siteModalTitle">
       <div class="modal-head">
         <span id="siteModalTitle" data-i18n="站点管理">站点管理</span>
-        <button class="x" onclick="closeSiteManager()" aria-label="关闭">×</button>
+        <button class="x" data-act="close-site" aria-label="关闭">×</button>
       </div>
     <div class="modal-body">
       <div class="deploy-code">
-        <div class="dc-title" data-i18n-html="① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code></head></code> 前）">① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code></head></code> 前）</div>
+        <div class="dc-title" data-i18n-html="① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code>&amp;lt;/head&amp;gt;</code> 前）">① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code>&lt;/head&gt;</code> 前）</div>
         <div class="dc-note" data-i18n="一段代码即可监控所有语言域名（www / de / fr 等），自动按访问域名区分，无需为每个域名单独部署；并会自动绕过缓存插件本地化，不必逐个站点配 exclude。域名已自动生成为当前看板地址，无需手动替换。">一段代码即可监控所有语言域名（www / de / fr 等），自动按访问域名区分，无需为每个域名单独部署；并会自动绕过缓存插件本地化，不必逐个站点配 exclude。域名已自动生成为当前看板地址，无需手动替换。</div>
-        <div class="code-box"><pre id="deployCode"></pre><div class="code-actions"><button class="mini" onclick="copyText('deployCode')" data-i18n="复制">复制</button></div></div>
+        <div class="code-box"><pre id="deployCode"></pre><div class="code-actions"><button class="mini" data-act="copy" data-a1="deployCode" data-i18n="复制">复制</button></div></div>
       </div>
       <div class="add-row">
         <input id="newSite" data-i18n-attr="placeholder:要监控的域名，如 example.com（可选）" placeholder="要监控的域名，如 example.com（可选）">
         <input id="newLabel" data-i18n-attr="placeholder:备注名（可选）" placeholder="备注名（可选）">
-        <button class="btn adm" onclick="addSite()" data-i18n="添加站点">添加站点</button>
+        <button class="btn adm" data-act="add-site" data-i18n="添加站点">添加站点</button>
       </div>
       <div class="note" data-i18n="部署上方代码后，访问各域名即会自动出现在站点列表与下拉框中；在此可删除不再需要的站点（含其全部数据）。">部署上方代码后，访问各域名即会自动出现在站点列表与下拉框中；在此可删除不再需要的站点（含其全部数据）。</div>
       <div id="siteList"></div>
@@ -304,8 +304,8 @@
         <div class="retention-row">
           <input id="retentionDays" type="number" min="30" step="30" placeholder="720">
           <span style="color:var(--muted);font-size:12px" data-i18n="天">天</span>
-          <button class="mini adm" onclick="saveRetention()" data-i18n="保存保留期">保存保留期</button>
-          <button class="mini danger adm" onclick="cleanupNow()" data-i18n="立即清理过期数据">立即清理过期数据</button>
+          <button class="mini adm" data-act="save-retention" data-i18n="保存保留期">保存保留期</button>
+          <button class="mini danger adm" data-act="cleanup" data-i18n="立即清理过期数据">立即清理过期数据</button>
           <span id="retentionResult" style="color:var(--muted);font-size:12px"></span>
         </div>
       </div>
@@ -315,8 +315,8 @@
         <div class="retention-row" style="flex-direction:column;align-items:stretch;gap:8px">
           <textarea id="leadPatterns" rows="5" style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text)" placeholder="/product&#10;contact&#10;/p/*"></textarea>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button class="mini adm" onclick="saveLeadPatterns()" data-i18n="保存设置">保存设置</button>
-            <button class="mini adm" onclick="resetLeadPatterns()" data-i18n="恢复默认">恢复默认</button>
+            <button class="mini adm" data-act="save-lead" data-i18n="保存设置">保存设置</button>
+            <button class="mini adm" data-act="reset-lead" data-i18n="恢复默认">恢复默认</button>
             <span class="dc-note" style="margin:0" data-i18n="每行一个模式，留空则恢复默认（内置多语种产品/联系页关键词）。">每行一个模式，留空则恢复默认（内置多语种产品/联系页关键词）。</span>
             <span id="leadResult" style="color:var(--muted);font-size:12px"></span>
           </div>
@@ -328,14 +328,14 @@
         <div class="retention-row">
           <input id="tzOffset" type="number" step="0.5" min="-12" max="14" placeholder="8">
           <span style="color:var(--muted);font-size:12px" data-i18n="时区偏移（小时，相对 UTC，可带小数，范围 -12 ~ +14）">时区偏移（小时，相对 UTC，可带小数，范围 -12 ~ +14）</span>
-          <button class="mini adm" onclick="saveTimezone()" data-i18n="保存设置">保存设置</button>
+          <button class="mini adm" data-act="save-tz" data-i18n="保存设置">保存设置</button>
           <span id="tzResult" style="color:var(--muted);font-size:12px"></span>
         </div>
       </div>
       <div class="retention-box">
         <div class="dc-title" data-i18n="③ 已屏蔽访客（机房 / 数据中心流量自动排除）">③ 已屏蔽访客（机房 / 数据中心流量自动排除）</div>
         <div class="dc-note" data-i18n="系统会自动排除机房 / 数据中心网络（云主机、托管、CDN 等）的访客，不计入任何统计；其原始数据被保留、可恢复。需要查看或恢复误判时，展开下方列表即可。">系统会自动排除机房 / 数据中心网络（云主机、托管、CDN 等）的访客，不计入任何统计；其原始数据被保留、可恢复。需要查看或恢复误判时，展开下方列表即可。</div>
-        <div class="blocked-toggle" id="blockedToggle" onclick="toggleBlocked()"><span id="blockedArrow">▸</span> <span id="blockedLabel" data-i18n="展开已屏蔽访客">展开已屏蔽访客</span>（<span id="blockedCount">0</span>）</div>
+        <div class="blocked-toggle" id="blockedToggle" data-act="blocked"><span id="blockedArrow">▸</span> <span id="blockedLabel" data-i18n="展开已屏蔽访客">展开已屏蔽访客</span>（<span id="blockedCount">0</span>）</div>
         <div id="blockedList" class="blocked-list" style="display:none"></div>
       </div>
     </div>
@@ -347,7 +347,7 @@
     <div class="modal-box" role="dialog" aria-modal="true">
       <div class="modal-head">
         <span data-i18n="用户管理">用户管理</span>
-        <button class="mini" onclick="closeUsers()">✕</button>
+        <button class="mini" data-act="close-users">✕</button>
       </div>
       <div class="add-row">
         <input id="newUser" data-i18n-attr="placeholder:用户名（2-32 位）" placeholder="用户名（2-32 位）">
@@ -356,7 +356,7 @@
           <option value="viewer" data-i18n="普通用户（只读）">普通用户（只读）</option>
           <option value="admin" data-i18n="管理员">管理员</option>
         </select>
-        <button class="btn adm" onclick="createUser()" data-i18n="创建用户">创建用户</button>
+        <button class="btn adm" data-act="create-user" data-i18n="创建用户">创建用户</button>
       </div>
       <div class="note" data-i18n="普通用户可查看全部分析数据但不能修改任何设置；管理员拥有全部权限。自助注册的账号默认待审，需管理员在此启用后才能登录。">普通用户可查看全部分析数据但不能修改任何设置；管理员拥有全部权限。自助注册的账号默认待审，需管理员在此启用后才能登录。</div>
       <div id="userList"></div>

@@ -1,0 +1,15 @@
+# 安装：sudo cp deploy/logrotate.d/site_analytics /etc/logrotate.d/site_analytics
+#       sudo chmod 644 /etc/logrotate.d/site_analytics
+# 说明：unit 用 StandardOutput/StandardError=append: 持有 data/app.log 的 fd，
+#       应用自身又按 10MB 轮转 data/debug.log，因此这里统一用 copytruncate，
+#       避免「日志已轮转但进程仍在写旧 fd」导致新文件一直为空。
+/opt/site_analytics/data/*.log {
+    daily
+    rotate 7
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su site_analytics site_analytics
+}

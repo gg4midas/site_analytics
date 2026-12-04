@@ -1,6 +1,9 @@
 [Unit]
 Description=Site Analytics (client-side, log-free)
 After=network.target
+# 崩溃循环时不要无限重启；达到阈值后需人工 systemctl reset-failed
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -16,6 +19,16 @@ Restart=always
 RestartSec=3
 StandardOutput=append:/opt/site_analytics/data/app.log
 StandardError=append:/opt/site_analytics/data/app.log
+
+# ---- 资源上限（P1-O3）----
+# app.py 每连接最多 8MB 页缓存 + 256MB mmap，且 /api/stats 会同时开多个连接；
+# 没有上限时被 OOM killer 静默杀掉，表现为间歇 502 + 埋点丢失。
+# 先 soft 限流（MemoryHigh）再 hard 限（MemoryMax），避免整机被拖垮。
+MemoryHigh=768M
+MemoryMax=1G
+CPUQuota=200%
+LimitNOFILE=8192
+TasksMax=256
 
 # ---- 进程加固（需要 systemd >= 232；生产实测 252）----
 # CentOS 7 自带 systemd 219 不支持 ProtectSystem=strict / ReadWritePaths / ProtectClock，

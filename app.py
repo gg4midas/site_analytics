@@ -27,9 +27,11 @@ import json
 import gzip
 import sqlite3
 import ipaddress
+import socket
 import traceback
 import threading
 import collections
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
@@ -67,7 +69,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.3"
+VERSION = "1.9.4"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -107,6 +109,13 @@ _EVENT_RATE_LOCK = threading.Lock()    # ThreadingHTTPServer 多线程保护
 _EVENT_RATE_LIMIT = _env_int('SA_EVENT_RATE_LIMIT', 600)
 _EVENT_RATE_WINDOW = _env_int('SA_EVENT_RATE_WINDOW', 60)
 _EVENT_RATE_MAX = 10000                # 字典上限，防无界增长
+
+# HTTP 并发（P1-O1）：ThreadingHTTPServer 默认是「每连接一线程 + listen backlog 5」，
+# 埋点洪峰下 SYN 会被内核直接丢弃、tracker 又无重试队列 → 静默丢事件。
+# 改为有界线程池 + 更大的 accept 队列；worker 数可用环境变量按机器规格调整。
+MAX_WORKERS = _env_int('SA_MAX_WORKERS', 32)   # 同时处理请求的最大线程数
+LISTEN_BACKLOG = _env_int('SA_LISTEN_BACKLOG', 128)
+CLEANUP_BATCH = _env_int('SA_CLEANUP_BATCH', 20000)  # 过期事件分批删除的每批条数
 
 # ======================== P1 应用层安全响应头（单点追加于 Handler.end_headers）=======================
 # CSP 必须保留 script-src/style-src 的 'unsafe-inline'：登录页 _LOGIN_HTML 有 inline <script>/<style>，
@@ -472,15 +481,36 @@ class StatEngine(object):
             # 用生成的新代码重新嵌入即可。这样可避免升级当天旧嵌入（无令牌）被一刀切拒收导致数据中断。
             # 软屏蔽访客表：确认为异常爬虫后加入，读取统计时排除，但保留原始事件（可恢复）
             c.execute("""CREATE TABLE IF NOT EXISTS blocked_visitors(
-                visitor TEXT PRIMARY KEY,
-                site TEXT,
+                visitor TEXT NOT NULL,
+                site TEXT NOT NULL DEFAULT '',
                 reason TEXT,
                 isp TEXT,
                 asn INTEGER,
-                created INTEGER
+                created INTEGER,
+                PRIMARY KEY(visitor, site)
             )""")
+            # 迁移旧库：原主键只有 visitor，屏蔽一个访客会跨全部站点生效（P0-3）。
+            # 改为复合主键后只影响被屏蔽的那个站点；site 为空的旧记录仍视作全局屏蔽。
             try:
-                c.execute('ALTER TABLE blocked_visitors ADD COLUMN asn INTEGER')
+                _bcols = c.execute("PRAGMA table_info(blocked_visitors)").fetchall()
+                _bnames = [r[1] for r in _bcols]
+                if 'asn' not in _bnames:
+                    c.execute('ALTER TABLE blocked_visitors ADD COLUMN asn INTEGER')
+                    _bcols = c.execute("PRAGMA table_info(blocked_visitors)").fetchall()
+                _bpk = [r[1] for r in _bcols if r[5]]
+                if _bpk == ['visitor']:
+                    c.execute("ALTER TABLE blocked_visitors RENAME TO blocked_visitors_old")
+                    c.execute("""CREATE TABLE blocked_visitors(
+                        visitor TEXT NOT NULL, site TEXT NOT NULL DEFAULT '', reason TEXT,
+                        isp TEXT, asn INTEGER, created INTEGER, PRIMARY KEY(visitor, site))""")
+                    c.execute("INSERT OR IGNORE INTO blocked_visitors "
+                              "SELECT visitor, COALESCE(site,''), reason, isp, asn, created "
+                              "FROM blocked_visitors_old")
+                    c.execute("DROP TABLE blocked_visitors_old")
+            except Exception as e:
+                self._log('blocked_visitors migration ERROR: %s' % e)
+            try:
+                c.execute("CREATE INDEX IF NOT EXISTS idx_blocked_site ON blocked_visitors(site)")
             except Exception:
                 pass
             # 用户账户表（v1.5.0 登录鉴权）：role ∈ admin/viewer，status ∈ active/disabled
@@ -508,6 +538,7 @@ class StatEngine(object):
                 c.execute(
                     "CREATE VIEW visible_events AS SELECT e.* FROM events e "
                     "LEFT JOIN blocked_visitors bv ON e.visitor = bv.visitor "
+                    "AND (bv.site = e.site OR bv.site = '') "
                     "WHERE bv.visitor IS NULL")
             except Exception as e:
                 self._log('create visible_events view ERROR: %s' % e)
@@ -523,7 +554,7 @@ class StatEngine(object):
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
             conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute("PRAGMA cache_size=-64000")       # 连接级 64MB 页缓存（默认 -2000）
+            conn.execute("PRAGMA cache_size=-8000")        # 连接级 8MB 页缓存；大读交给 mmap，避免多连接内存叠加
             conn.execute("PRAGMA mmap_size=268435456")     # 连接级 256MB mmap 读（默认 0）
         except Exception:
             pass
@@ -959,6 +990,7 @@ class StatEngine(object):
         try:
             conn = self._conn()
             conn.execute("UPDATE users SET role=? WHERE username=?", (role, (username or '').strip()))
+            conn.execute("DELETE FROM sessions WHERE uid=?", (u['id'],))  # P0-6：权限变更后旧会话立即失效
             conn.commit(); conn.close()
             return True, 'ok'
         except Exception as e:
@@ -976,6 +1008,7 @@ class StatEngine(object):
         try:
             conn = self._conn()
             conn.execute("UPDATE users SET status=? WHERE username=?", (status, (username or '').strip()))
+            conn.execute("DELETE FROM sessions WHERE uid=?", (u['id'],))  # 停用后重新启用也不应复活旧会话
             conn.commit(); conn.close()
             return True, 'ok'
         except Exception as e:
@@ -992,6 +1025,8 @@ class StatEngine(object):
             conn = self._conn()
             conn.execute("UPDATE users SET pwd_hash=?, salt=? WHERE username=?",
                          (h, salt, (username or '').strip()))
+            # P0-6：改密后所有旧会话（可能是攻击者）必须立即失效；前端随后跳登录页重登。
+            conn.execute("DELETE FROM sessions WHERE uid=?", (self.get_user_row(username)['id'],))
             conn.commit(); conn.close()
             return True, 'ok'
         except Exception as e:
@@ -1074,7 +1109,7 @@ class StatEngine(object):
     def add_event(self, ev):
         """ev: dict，字段经校验后入库。返回 True/False。"""
         try:
-            site = (ev.get('site') or '').strip().lower()
+            site = self._normalize_site(ev.get('site'))   # P0-8：拒绝非域名字符串（防凭空造站点）
             if not site or len(site) > 253:   # P1-5：站点名长度上限，防异常超长字段
                 return False
             ua = ev.get('ua') or ''
@@ -1144,12 +1179,22 @@ class StatEngine(object):
             isp_info = self.resolve_isp(ip)
             isp = isp_info.get('isp') or ''
             asn = isp_info.get('asn') or 0
-            # 机房 / 数据中心流量：一旦确认即直接排除（不计入任何统计），无需人工剔除
-            if (isp or asn) and visitor not in self._dc_blocked_cache:
+            # 机房 / 数据中心流量：一旦确认即直接排除（不计入任何统计），无需人工剔除。
+            # P0-3：只有「该站点确实出现过的访客」才允许写入屏蔽表——否则攻击者可用
+            # body 里的任意 visitor + 机房 ip，把别的访客从所有站点统计里抹掉。
+            if (isp or asn) and (site, visitor) not in self._dc_blocked_cache:
                 dc, dc_reason = self.is_data_center_isp(isp, asn)
                 if dc:
-                    self.block_visitor(visitor, site, reason=dc_reason, isp=isp, asn=asn)
-                    self._dc_blocked_cache.add(visitor)
+                    try:
+                        _chk = self._conn()
+                        _known = _chk.execute(
+                            "SELECT 1 FROM events WHERE site=? AND visitor=? LIMIT 1", (site, visitor)).fetchone()
+                        _chk.close()
+                    except Exception:
+                        _known = None
+                    if _known:
+                        self.block_visitor(visitor, site, reason=dc_reason, isp=isp, asn=asn)
+                        self._dc_blocked_cache.add((site, visitor))
             conn = self._conn()
             conn.execute(
                 "INSERT INTO events(site,visitor,session,ts,type,path,ref,lang,screen,duration,device,browser,os,ua,country_code,country_name,city,meta,isp,asn) "
@@ -1540,22 +1585,60 @@ class StatEngine(object):
             TZ_BEIJING = timezone(timedelta(hours=8))
         self._tz_offset = off
 
-    def cleanup_old_events(self, days=None):
-        """删除超过保留期的原始事件，返回删除条数。days=None 时取 meta 中的 retention_days。"""
+    def cleanup_old_events(self, days=None, batch=0):
+        """删除超过保留期的原始事件，返回删除条数。days=None 时取 meta 中的 retention_days。
+
+        batch>0 时分批删除并在批间短暂 sleep，避免单条大 DELETE 长时间持有写锁，
+        否则并发埋点会撞 busy_timeout=5000 后被 add_event 吞掉（静默丢事件）。
+        """
         try:
             if days is None:
                 days = self.get_retention_days()
             days = max(1, int(days))
             cutoff = int((datetime.now(TZ_BEIJING) - timedelta(days=days)).timestamp() * 1000)
             conn = self._conn()
-            n = conn.execute("SELECT COUNT(*) FROM events WHERE ts < ?", (cutoff,)).fetchone()[0] or 0
-            conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
-            conn.commit(); conn.close()
-            self._log('cleanup_old_events: 删除 %d 条（保留 %d 天）' % (n, days))
-            return n
+            if batch and batch > 0:
+                total = 0
+                while True:
+                    cur = conn.execute(
+                        "DELETE FROM events WHERE id IN (SELECT id FROM events WHERE ts < ? LIMIT ?)",
+                        (cutoff, batch))
+                    n = cur.rowcount or 0
+                    conn.commit()
+                    total += n
+                    if n < batch:
+                        break
+                    time.sleep(0.2)   # 让出写锁，保证埋点写入不被饿死
+            else:
+                total = conn.execute("SELECT COUNT(*) FROM events WHERE ts < ?", (cutoff,)).fetchone()[0] or 0
+                conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
+                conn.commit()
+            conn.close()
+            self._log('cleanup_old_events: 删除 %d 条（保留 %d 天）' % (total, days))
+            return total
         except Exception as e:
             self._log('cleanup_old_events ERROR: %s' % e)
             return 0
+
+    def run_periodic_db_maintenance(self, checkpoint=False, optimize=False):
+        """周期数据库维护：WAL checkpoint / sqlite_stat1 优化统计 / 增量回收空闲页。"""
+        conn = None
+        try:
+            conn = self._conn()
+            if checkpoint:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            if optimize:
+                conn.execute("PRAGMA optimize")
+            # 对已开启 auto_vacuum=INCREMENTAL 的库有效；未开启时是 no-op（不会损坏数据）
+            conn.execute("PRAGMA incremental_vacuum(2000)")
+        except Exception as e:
+            self._log('db maintenance ERROR: %s' % e)
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     # ---------------- 软屏蔽（异常爬虫访客剔除，可恢复） ----------------
     def block_visitor(self, visitor, site='', reason='', isp='', asn=0):
@@ -1603,6 +1686,9 @@ class StatEngine(object):
             conn = self._conn()
             conn.execute("DELETE FROM blocked_visitors WHERE visitor=?", (visitor,))
             conn.commit(); conn.close()
+            for _k in list(self._dc_blocked_cache):
+                if _k[1] == visitor:
+                    self._dc_blocked_cache.discard(_k)
             with _stats_cache_lock:
                 _stats_cache.clear()  # 解除屏蔽后历史数据重新计入，立即失效缓存（P1-2 / P0-C 加锁）
             self._log('unblock_visitor: %s' % visitor)
@@ -1626,16 +1712,17 @@ class StatEngine(object):
             seen = set()
             for r in rows:
                 vid = r[0] or ''
-                if not vid or vid in self._dc_blocked_cache or vid in seen:
+                site_v = (r[1] or '').strip().lower()
+                key = (site_v, vid)
+                if not vid or key in self._dc_blocked_cache or key in seen:
                     continue
                 isp_v = (r[2] or '').strip()
                 asn_v = r[3] or 0
                 dc, dc_reason = self.is_data_center_isp(isp_v, asn_v)
                 if dc:
-                    site_v = (r[1] or '').strip().lower()
                     ts = int(datetime.now(TZ_BEIJING).timestamp() * 1000)
                     to_block.append((vid, site_v, (dc_reason or '').strip(), isp_v, asn_v or 0, ts))
-                    seen.add(vid)
+                    seen.add(key)
             n = 0
             if to_block:
                 conn = self._conn()
@@ -1643,8 +1730,8 @@ class StatEngine(object):
                     "INSERT OR REPLACE INTO blocked_visitors(visitor, site, reason, isp, asn, created) "
                     "VALUES(?,?,?,?,?,?)", to_block)
                 conn.commit(); conn.close()
-                for (vid, _, _, _, _, _) in to_block:
-                    self._dc_blocked_cache.add(vid)
+                for (vid, site_v, _, _, _, _) in to_block:
+                    self._dc_blocked_cache.add((site_v, vid))
                 n = len(to_block)
                 with _stats_cache_lock:
                     _stats_cache.clear()
@@ -1844,11 +1931,16 @@ class StatEngine(object):
                 sp + (start_ms, end_ms)).fetchone()[0] or 0
             bounce = round(100.0 * bounced / sessions, 1) if sessions else 0
 
-            # 平均停留时长（按会话汇总 pagehide.duration，单页与会话级均封顶 30 分钟，防脏值拉偏均值）
+            # 平均停留时长（P0-1）：tracker 的 pagehide 会被 visibilitychange 重复触发，且 startTime 不重置，
+            # 同一 (session,path) 会出现多条累计 duration。先按 (session,path) 取 MAX 去重，
+            # 再跨不同路径 SUM 并按会话级 30 分钟封顶，既去掉重复又不误伤真实多页访问。
             avg_row = c.execute(
                 "SELECT AVG(d) FROM ("
-                "SELECT session, MIN(SUM(MIN(duration,%d)),%d) d FROM visible_events WHERE site IN (%s) AND type='pagehide' AND ts>=? AND ts<? "
-                "GROUP BY session)" % (STAY_CAP_SEC, STAY_CAP_SEC, ph), sp + (start_ms, end_ms)).fetchone()
+                "SELECT session, MIN(SUM(md),%d) d FROM ("
+                "SELECT session, path, MAX(MIN(duration,%d)) md FROM visible_events "
+                "WHERE site IN (%s) AND type='pagehide' AND ts>=? AND ts<? "
+                "GROUP BY session, path) GROUP BY session)"
+                % (STAY_CAP_SEC, STAY_CAP_SEC, ph), sp + (start_ms, end_ms)).fetchone()
             avg_duration = int(round(avg_row[0] or 0))
 
             def top(tbl_col, lim=15, src_col='path'):
@@ -2009,10 +2101,16 @@ class StatEngine(object):
             # ===== 页面平均停留时长（pagehide 时长，按 子域+路径 聚合，剥离查询串）=====
             page_dwell = []
             try:
+                # 页面级同样先按 (visitor,session,清洗后的path) 取 MAX 去重（P0-1），
+                # 否则重复 pagehide 既拉高 AVG 又放大样本数 views。
                 c.execute(
-                    "SELECT site, %s, AVG(MIN(duration,%d)), COUNT(*) FROM visible_events WHERE site IN (%s) AND type='pagehide' AND ts>=? AND ts<? "
-                    "GROUP BY site, %s HAVING COUNT(*)>=1 ORDER BY COUNT(*) DESC LIMIT 15" % (_CLEAN_PATH_SQL, STAY_CAP_SEC, ph, _CLEAN_PATH_SQL),
-                    sp + (start_ms, end_ms))
+                    "SELECT site, path, AVG(md), COUNT(*) FROM ("
+                    "SELECT site, %s AS path, visitor, session, MAX(MIN(duration,?)) md "
+                    "FROM visible_events WHERE site IN (%s) AND type='pagehide' AND ts>=? AND ts<? "
+                    "GROUP BY site, %s, visitor, session) "
+                    "GROUP BY site, path HAVING COUNT(*)>=1 ORDER BY COUNT(*) DESC LIMIT 15"
+                    % (_CLEAN_PATH_SQL, ph, _CLEAN_PATH_SQL),
+                    (STAY_CAP_SEC,) + sp + (start_ms, end_ms))
                 page_dwell = [{'site': r[0] or '', 'path': r[1] or '/', 'avg': int(round(r[2] or 0)), 'views': r[3]} for r in c.fetchall()]
             except Exception as e:
                 self._log('get_stats page_dwell ERROR: %s' % e)
@@ -2199,8 +2297,11 @@ class StatEngine(object):
                     sp + (p_start, p_end)).fetchone()[0] or 0
                 prev_bounce = round(100.0 * p_bounced / p_sessions, 1) if p_sessions else 0
                 p_avg = c.execute(
-                    "SELECT AVG(d) FROM (SELECT session, MIN(SUM(MIN(duration,%d)),%d) d FROM visible_events WHERE site IN (%s) AND type='pagehide' AND ts>=? AND ts<? "
-                    "GROUP BY session)" % (STAY_CAP_SEC, STAY_CAP_SEC, ph), sp + (p_start, p_end)).fetchone()
+                    "SELECT AVG(d) FROM (SELECT session, MIN(SUM(md),%d) d FROM ("
+                    "SELECT session, path, MAX(MIN(duration,%d)) md FROM visible_events "
+                    "WHERE site IN (%s) AND type='pagehide' AND ts>=? AND ts<? "
+                    "GROUP BY session, path) GROUP BY session)"
+                    % (STAY_CAP_SEC, STAY_CAP_SEC, ph), sp + (p_start, p_end)).fetchone()
                 prev_avg = int(round(p_avg[0] or 0))
                 prev['pv'] = prev_pv
                 prev['uv'] = prev_uv
@@ -2874,6 +2975,18 @@ fetch('/api/me').then(function(r){ if(r.ok) location.replace('/'); }).catch(func
 
 
 class Handler(BaseHTTPRequestHandler):
+    # P1-O7：HTTP/1.1 启用 keep-alive（所有响应均带 Content-Length，208/304/204 亦已处理）。
+    # 需配合 nginx `proxy_http_version 1.1; proxy_set_header Connection "";` 才能复用上游连接。
+    protocol_version = 'HTTP/1.1'
+
+    def setup(self):
+        super().setup()
+        # 关闭 Nagle：头/体分两次 sendall 时，小响应（埋点回执几十字节）避免 ~40ms delayed ACK
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except Exception:
+            pass
+
     engine = None
     token = DEFAULT_TOKEN
     deploy_key = ''      # 运行时由 main() 设为环境变量 SA_DEPLOY_KEY 的值（全局兜底令牌）
@@ -3048,18 +3161,27 @@ class Handler(BaseHTTPRequestHandler):
         - 站点未启用令牌：
             * 已知站点（已登记 / 已有历史数据）→ 宽松放行，保证现有监控平滑对接、零中断；
             * 未知（未登记、无数据）站点 → 拒绝（须先在面板「+ 添加站点」登记并获取令牌，挡住陌生盗用）。
-        - 严格模式（--require-key / SA_REQUIRE_KEY=1）：所有站点都必须携带正确令牌（站点令牌优先，其次全局兜底）。"""
-        _site = (ev.get('site') or '').strip().lower()
+        - 严格模式（--require-key / SA_REQUIRE_KEY=1）：所有站点都必须携带正确令牌（站点令牌优先，其次全局兜底）。
+
+        P0-8：site 先做域名格式归一化，拒绝 <script> 之类的任意字符串入库；
+        宽松模式（已知站点无令牌放行）是刻意保留的兼容策略——生产站点当前用无 data-id 的
+        loader 嵌入，改成强制令牌会让全部旧嵌入 403、数据中断，须先逐站更新嵌入代码。"""
+        _site = StatEngine._normalize_site(ev.get('site'))
+        if not _site or len(_site) > 253:
+            return False
         _id = (ev.get('id') or ev.get('key') or self.headers.get('X-Site-Key', '') or '').strip()
+        # P0-5：hmac.compare_digest 对含非 ASCII 的 str 会抛 TypeError（远程可触发 500）。
+        # 统一用 UTF-8 bytes 比较；非字符串令牌直接判失败。
+        _idb = _id.encode('utf-8') if isinstance(_id, str) else b''
         _sk = self.engine.get_site_key(_site)
         if _sk:
-            return hmac.compare_digest(_id, _sk)
+            return bool(_idb) and hmac.compare_digest(_idb, _sk.encode('utf-8'))
         if Handler.require_key:
-            return bool(Handler.deploy_key) and hmac.compare_digest(_id, Handler.deploy_key)
+            return bool(Handler.deploy_key) and bool(_idb) and hmac.compare_digest(_idb, Handler.deploy_key.encode('utf-8'))
         if self.engine.site_known(_site):
             return True
         if Handler.deploy_key:
-            return hmac.compare_digest(_id, Handler.deploy_key)
+            return bool(_idb) and hmac.compare_digest(_idb, Handler.deploy_key.encode('utf-8'))
         return False
 
     def _warn_untrusted_proxy(self, peer):
@@ -3217,7 +3339,9 @@ class Handler(BaseHTTPRequestHandler):
         return super().send_error(code, message, explain)
 
     def do_GET(self):
-        self._head_mode = False
+        # P0-4：do_HEAD 会先置 _head_mode=True，这里绝不能再重置为 False，
+        # 否则 HEAD 仍写完整 body（违反 RFC 9110，探针还会触发 /api/event 写事件）。
+        self._head_mode = getattr(self, '_head_mode', False)
         parsed = urlparse(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
@@ -3264,9 +3388,13 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path in ('/api/site', '/api/site/'):
-            if not self._auth(): return
+            user = self._auth()
+            if not user: return
             try:
                 sites = self.engine.list_sites()
+                if user.get('role') != 'admin':
+                    # P0-7：viewer 只读看板，不应拿到部署令牌（原来会随站点列表一起下发）
+                    sites = [dict(s, site_key='') for s in sites]
                 self._send_json({'status': True, 'sites': sites})
             except Exception as e:
                 self._send_json({'status': False, 'error': str(e)}, 500)
@@ -3759,8 +3887,10 @@ class Handler(BaseHTTPRequestHandler):
                     ev = json.loads(raw.decode('utf-8')) if raw else {}
                 except Exception:
                     ev = {}
-            ev.setdefault('ua', self.headers.get('User-Agent', ''))
-            ev.setdefault('ip', self.client_ip())
+            # P0-2：ua/ip 必须取服务端观察到的值。原来用 setdefault，客户端在 JSON body 里
+            # 自带 ip 即可伪造地域/ISP、绕过机房自动屏蔽与 is_bot（GET 路径本来就是强制覆盖）。
+            ev['ua'] = self.headers.get('User-Agent', '')
+            ev['ip'] = self.client_ip()
             # ---- 站点部署令牌（防 tracker 盗用 / 抗压）----
             # 每站点独立令牌（sites.site_key），由面板在「添加站点」时自动生成；
             # tracker 通过 data-id 随事件带回，服务端校验通过才落库，否则 403 拒绝（不触发 GeoIP/落库）。
@@ -3774,6 +3904,32 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         pass
+
+
+class Server(ThreadingHTTPServer):
+    """有界线程池 + 更大的 accept backlog（P1-O1）。
+
+    ThreadingHTTPServer 默认 request_queue_size=5 且每连接起一个线程：埋点洪峰时
+    超出的 SYN 直接被内核丢弃，而 tracker 无重试队列 → 事件永久丢失。
+    """
+
+    request_queue_size = LISTEN_BACKLOG
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._pool = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix='sa-http')
+
+    def process_request(self, request, client_address):
+        self._pool.submit(self.process_request_thread, request, client_address)
+
+    def server_close(self):
+        try:
+            self._pool.shutdown(wait=False)
+        except Exception:
+            pass
+        super().server_close()
 
 
 def main():
@@ -3809,7 +3965,7 @@ def main():
         except Exception:
             pass
         try:
-            deleted = engine.cleanup_old_events()
+            deleted = engine.cleanup_old_events(batch=CLEANUP_BATCH)
             if deleted:
                 sys.stderr.write('[info] 启动清理：已删除 %d 条超过保留期的旧事件\n' % deleted)
         except Exception as e:
@@ -3830,14 +3986,29 @@ def main():
     _startup_thread.start()
     # v1.7.1：常驻定时维护线程——过期会话每小时清理一次（原先只在启动时清一次，长驻进程 sessions 表只增不减）
     def _run_periodic_maintenance():
+        ticks = 0
         while True:
             time.sleep(3600)
+            ticks += 1
             try:
                 n = engine.purge_expired_sessions()
                 if n:
                     sys.stderr.write('[info] 定时维护：已清理过期会话 %d 个\n' % n)
             except Exception as e:
                 sys.stderr.write('[warn] 定时会话清理失败：%s\n' % e)
+            # 每 6 小时分批清理过期事件 + WAL checkpoint（原来只在启动时跑一次，
+            # 长驻进程的 events 表只增不减，保留期形同虚设）。
+            if ticks % 6 == 0:
+                try:
+                    n = engine.cleanup_old_events(batch=CLEANUP_BATCH)
+                    if n:
+                        sys.stderr.write('[info] 定时维护：已分批删除 %d 条过期事件\n' % n)
+                except Exception as e:
+                    sys.stderr.write('[warn] 定时事件清理失败：%s\n' % e)
+                engine.run_periodic_db_maintenance(checkpoint=True)
+            # 每天让 SQLite 更新 sqlite_stat1：数据分布变化后优化器才能选对索引
+            if ticks % 24 == 0:
+                engine.run_periodic_db_maintenance(optimize=True)
     threading.Thread(target=_run_periodic_maintenance, daemon=True).start()
     Handler.engine = engine
     Handler.deploy_key = (args.deploy_key or '').strip() or DEPLOY_KEY
@@ -3869,8 +4040,9 @@ def main():
             sys.stderr.write('[info] 自助注册：已开启（新注册须管理员审核启用后才能登录）\n')
 
     try:
-        httpd = ThreadingHTTPServer((args.host, args.port), Handler)
-        httpd.daemon_threads = True  # P0-3：工作线程设为守护线程，关闭期不挂起
+        httpd = Server((args.host, args.port), Handler)
+        sys.stderr.write('[info] HTTP 并发: backlog=%d, 最大 worker=%d\n'
+                         % (LISTEN_BACKLOG, MAX_WORKERS))
     except OSError as e:
         if e.errno in (errno.EADDRINUSE,):
             sys.stderr.write(

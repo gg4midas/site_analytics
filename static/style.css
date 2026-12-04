@@ -11,6 +11,7 @@
   /* === design tokens (v1.4.2, kept for compatibility) === */
   --fg:var(--text);
   --track:var(--panel3);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;  /* P1-F4：.page-link/.col-idx 引用，之前漏定义 */
   --code:#070b13;
   --lead:#a78bfa; --lead-bg:rgba(167,139,250,.16);
   --suspect:#fb923c; --suspect-bg:rgba(251,146,60,.12);
@@ -25,9 +26,11 @@
   --bg:#eef1f7; --panel:#ffffff; --panel2:#f6f8fb; --panel3:#eef2f7;
   --panel-glass:rgba(255,255,255,.86); --panel2-glass:rgba(255,255,255,.92);
   --border:#e3e8ef; --border2:#d4dce6;
-  --text:#1f2937; --muted:#6b7785; --faint:#6b7785;
-  --accent:#0ea5e9; --accent2:#7c6cf0;
-  --up:#0fa968; --down:#e0392b; --warn:#b3791b;
+  --text:#1f2937; --muted:#5f6b7a; --faint:#5b6775;
+  /* P1-F3：浅色主题强调色/语义色加深到 WCAG AA（正文小字 ≥4.5:1）。
+     实算：accent 5.93 / accent2 7.17 / up 5.18 / down 5.48 / warn 5.92 / faint 5.42（白底或 panel2）。 */
+  --accent:#0369a1; --accent2:#6a2fd0;
+  --up:#0a7d4d; --down:#c92a1d; --warn:#8a5a0b;
   --row-line:rgba(31,41,55,.08); --row-hover:rgba(14,165,233,.06);
   --glow-accent:rgba(14,165,233,.18); --glow-violet:rgba(124,108,240,.16);
   --fg:var(--text);
@@ -36,6 +39,12 @@
   --lead:#6a2fd0; --lead-bg:rgba(106,47,208,.10); --suspect:#c2502a; --suspect-bg:rgba(194,80,42,.08);
   color-scheme:light;
 }
+/* 强调色加深后，渐变按钮上的深色文字改为白字（深色主题仍保留原色） */
+:root[data-theme="light"] .btn,
+:root[data-theme="light"] .icon-btn.avatar,
+:root[data-theme="light"] .icon-btn.avatar:hover,
+:root[data-theme="light"] .alert-ico,
+:root[data-theme="light"] .seg-btn.active{color:#fff}
 /* === 氛围背景：深空渐变 + 极光光斑 === */
 body{position:relative;min-height:100vh}
 body::before{content:'';position:fixed;inset:0;z-index:-2;pointer-events:none;

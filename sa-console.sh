@@ -32,7 +32,7 @@
 set -u
 
 # 控制台自身版本（与 app.py 的 VERSION 相互独立；发布新版时同步更新）
-CONSOLE_VER="1.9.3"
+CONSOLE_VER="1.9.4"
 
 # GitHub 仓库（用于版本检查 / 升级 / 回滚）
 GITHUB_REPO="gg4midas/site_analytics"
@@ -110,7 +110,14 @@ find_pids() {
     pids=$(lsof -ti :"${p}" 2>/dev/null | sort -u)
   fi
   if [ -z "$pids" ]; then
-    pids=$(pgrep -f "[a]pp.py" 2>/dev/null | sort -u)
+    # 兜底必须限定到本安装目录，否则宝塔这类多应用机器上会误杀同机其它 app.py 进程。
+    # start.sh 用相对路径启动，cmdline 里没有安装目录，故用 /proc/<pid>/cwd 判定。
+    local pid cwd cands=""
+    for pid in $(pgrep -f "[a]pp.py" 2>/dev/null); do
+      cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || continue
+      [ "$cwd" = "$INSTALL_DIR" ] && cands="$cands $pid"
+    done
+    pids="$cands"
   fi
   # 只保留纯数字 PID，过滤空行/多余空白
   echo "$pids" | grep -oE '[0-9]+' | sort -u
@@ -170,17 +177,41 @@ do_start() {
   fi
   # 等待端口真正就绪（app 启动需加载 GeoIP 库 / 初始化数据库，可能耗时数秒；
   # 升级后首次冷启动更慢）。用 HTTP 探针最多轮询约 30 秒，避免误报「未监听」。
-  wait_ready "$(read_cfg port)" "$(read_cfg host)"
+  if ! wait_ready "$(read_cfg port)" "$(read_cfg host)"; then
+    echo "启动后 30 秒内未就绪，请检查 data/app.log。"
+    do_status
+    return 1
+  fi
   do_status
 }
 
 do_stop() {
   if svc_active; then systemctl stop "$SERVICE_NAME" && echo "已停止 systemd 服务。"; fi
-  local pids; pids="$(find_pids | tr '\n' ' ')"
+  local pids pid i alive=""
+  pids="$(find_pids | tr '\n' ' ')"
   if [ -n "$pids" ]; then
     # shellcheck disable=SC2086
     kill $pids 2>/dev/null && echo "已停止进程: $pids" || echo "停止进程失败: $pids"
-    sleep 1
+    # 等进程真正退出（旧进程可能正在跑启动清理/大 DELETE/DB checkpoint），
+    # 否则升级后的 do_start 会因端口残留直接放弃，服务卡在中间态。
+    i=0
+    while [ "$i" -lt 15 ]; do
+      alive=""
+      for pid in $pids; do
+        [ -d "/proc/$pid" ] && alive="$alive $pid"
+      done
+      [ -z "$alive" ] && break
+      sleep 1; i=$((i+1))
+    done
+    if [ -n "$alive" ]; then
+      echo "进程 15 秒内未退出，强制结束:${alive}"
+      # shellcheck disable=SC2086
+      kill -9 $alive 2>/dev/null
+      sleep 1
+    fi
+  fi
+  if port_listening "$(read_cfg port)"; then
+    echo "警告：端口 $(read_cfg port) 仍被占用（可能属于其它服务）。"
   fi
   [ -z "$pids" ] && ! svc_active && echo "未发现运行中的进程。"
 }
@@ -216,11 +247,17 @@ do_status() {
 }
 
 do_logs() {
-  if [ -f "$LOG_FILE" ]; then
-    echo "===== 最近 40 行 run.log ====="
-    tail -n 40 "$LOG_FILE"
+  # systemd 模式下 stdout/stderr 写进 data/app.log（unit 的 StandardOutput/StandardError），
+  # run.log 只有 start.sh 模式才用。旧版本这里固定读 run.log，导致「健康检查正常但看不到日志」。
+  local f="$LOG_FILE" label="run.log"
+  if is_systemd && [ -f "$DATA_DIR/app.log" ]; then
+    f="$DATA_DIR/app.log"; label="data/app.log"
+  fi
+  if [ -f "$f" ]; then
+    echo "===== 最近 40 行 $label ====="
+    tail -n 40 "$f"
   else
-    echo "未找到日志文件 $LOG_FILE"
+    echo "未找到日志文件 $f"
   fi
 }
 
@@ -537,13 +574,21 @@ do_install_release() {
     ( cd "$src" && find . -type f | sed 's#^\./##' | sort ) > "$tmp/actual.list"
     awk 'NF==2{print $2}' "$sums" 2>/dev/null | tr -d '\r' | sort > "$tmp/allowed.list"
     _extra=$(comm -23 "$tmp/actual.list" "$tmp/allowed.list" \
-             | grep -vE '^(README\.md|README_EN\.md|CONTRIBUTING\.md|\.gitignore|sha256sums\.txt|docs/.*|static/world\.json|tests/[A-Za-z0-9_.-]+\.py)$')
+             | grep -vE '^(README\.md|README_EN\.md|CONTRIBUTING\.md|\.gitignore|sha256sums\.txt|docs/.*|static/world\.json|tests/[A-Za-z0-9_.-]+\.py|\.github/workflows/[A-Za-z0-9_.-]+\.yml|deploy/logrotate\.d/[A-Za-z0-9_.-]+)$')
     if [ -n "$_extra" ]; then
       echo "归档含清单外文件（未校验，拒绝安装）: $_extra"; rm -rf "$tmp"; return 1
     fi
   fi
 
   echo "已下载，正在覆盖文件（保留 data/ 数据库与本地配置）..."
+  # 升级前给代码目录做快照（data/ 与 GeoIP 大库不含在内）。原实现停服后直接覆盖，
+  # tar 管道中断会留下半新半旧的安装目录且服务已停，只能人工救火。
+  local snapshot="/tmp/sa_code_snapshot_$(date +%Y%m%d_%H%M%S).tar.gz"
+  if ! tar -czf "$snapshot" -C "$INSTALL_DIR" --exclude='data' --exclude='*.db' \
+       --exclude='run.log' --exclude='geoip' --exclude='.update_backup' .; then
+    echo "创建升级前快照失败，已中止（未停服、未覆盖）。"; rm -rf "$tmp"; return 1
+  fi
+  echo "升级前代码快照: $snapshot（失败时自动回滚）"
   do_stop
   sleep 1
   # 用 tar 同步代码文件，排除版本库 / 数据库 / 日志 / data（保留已采集数据）
@@ -553,11 +598,24 @@ do_install_release() {
          cd "$src" && tar -cf - --exclude='.git' --exclude='*.db' --exclude='run.log' --exclude='data' \
            --exclude='geoip/GeoLite2-City.mmdb' --exclude='.update_mirror' --exclude='tests' . \
          | tar -xf - -C "$INSTALL_DIR" ); then
-    echo "覆盖安装失败（管道中断），请人工检查 $INSTALL_DIR 后重试。"; return 1; fi
+    echo "覆盖安装失败（管道中断），正在自动回滚..."
+    do_stop
+    tar -xzf "$snapshot" -C "$INSTALL_DIR" && echo "已回滚到升级前代码。"
+    do_start
+    rm -rf "$tmp"
+    return 1
+  fi
   [ -f "$INSTALL_DIR/sa-console.sh" ] && chmod +x "$INSTALL_DIR/sa-console.sh"
   echo "已更新至 $(app_version)（$label）。"
   rm -rf "$tmp"
-  do_start
+  if ! do_start; then
+    echo "新版本启动失败，正在自动回滚到升级前代码..."
+    do_stop
+    tar -xzf "$snapshot" -C "$INSTALL_DIR" && echo "已回滚到升级前代码。"
+    do_start
+    return 1
+  fi
+  echo "升级前快照保留在 $snapshot（确认稳定后可手动删除）。"
 }
 
 do_update_check() {

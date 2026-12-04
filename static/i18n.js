@@ -55,7 +55,7 @@ var I18N_EN = {
 '实时访客流':'Realtime Visitors',
 '时间窗口':'Time Window',
 '站点管理':'Site Management',
-'① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code></head></code> 前）':'① Copy this snippet into your site (e.g. before <code></head></code> in your WP theme header)',
+'① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code>&lt;/head&gt;</code> 前）':'① Copy this snippet into your site (e.g. before <code>&lt;/head&gt;</code> in your WP theme header)',
 '一段代码即可监控所有语言域名（www / de / fr 等），自动按访问域名区分，无需为每个域名单独部署；并会自动绕过缓存插件本地化，不必逐个站点配 exclude。域名已自动生成为当前看板地址，无需手动替换。':'One snippet monitors all language domains (www / de / fr etc.), auto-separated by visited domain—no per-domain deployment; it also bypasses cache-plugin localization automatically. The domain is auto-filled from the current dashboard URL.',
 '要监控的域名，如 example.com（可选）':'Domain to monitor, e.g. example.com (optional)',
 '备注名（可选）':'Label (optional)',

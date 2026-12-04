@@ -124,6 +124,62 @@ var blockedData = null;          // 已屏蔽访客缓存（站点管理弹窗�
 var blockedExpanded = false;      // 已屏蔽访客列表是否展开（站点管理弹窗）
 var blockedNoteExpanded = false;  // 概览「被软屏蔽」说明详情是否展开（与上面的访客列表相互独立）
 var lastRefreshAt = 0;
+// F7：请求竞态守卫。切站点/区间时旧响应若晚到，不能覆盖新站点的数据。
+var _reqSeq = {stats:0, visitors:0, recent:0, months:0};
+function nextSeq(kind){ _reqSeq[kind] = (_reqSeq[kind] || 0) + 1; return _reqSeq[kind]; }
+
+/* F6：事件委托 —— 所有 data-act 元素统一分发（替代原先 47 处内联 onclick）。
+   移除内联事件后，CSP 可以收紧为 script-src 'self'，不再依赖 'unsafe-inline'。 */
+document.addEventListener('click', function(e){
+  var src = e.target;
+  if(!src || !src.closest) return;
+  var el = src.closest('[data-act]');
+  if(!el) return;
+  var act = el.getAttribute('data-act') || '';
+  var a1 = el.getAttribute('data-a1') || '';
+  var a2 = el.getAttribute('data-a2') || '';
+  var i = parseInt(a1, 10);
+  if(act === 'filter') e.preventDefault();  // href="#" 避免跳到页首
+  switch(act){
+    case 'site-manager': openSiteManager(); break;
+    case 'apply-range': applyCustomRange(); break;
+    case 'refresh': manualRefresh(); break;
+    case 'lang': switchLang(SA_LANG==='en'?'zh':'en'); break;
+    case 'theme': toggleTheme(); break;
+    case 'usermenu': toggleUserMenu(e); break;
+    case 'users': openUsers(); closeUserMenu(); break;
+    case 'mypwd': changeMyPwd(); closeUserMenu(); break;
+    case 'logout': closeUserMenu(); logout(); break;
+    case 'tab': switchTab(a1); break;
+    case 'blocked-note': toggleBlockedNote(); break;
+    case 'inquiry': toggleInquiryFilter(); break;
+    case 'close-site': closeSiteManager(); break;
+    case 'copy': copyText(a1); break;
+    case 'add-site': addSite(); break;
+    case 'save-retention': saveRetention(); break;
+    case 'cleanup': cleanupNow(); break;
+    case 'save-lead': saveLeadPatterns(); break;
+    case 'reset-lead': resetLeadPatterns(); break;
+    case 'save-tz': saveTimezone(); break;
+    case 'blocked': toggleBlocked(); break;
+    case 'close-users': closeUsers(); break;
+    case 'create-user': createUser(); break;
+    case 'perfdev': clickPerfDevice(a1, el); break;
+    case 'more-visitors': loadMoreVisitors(); break;
+    case 'visitor': toggleVisitor(i, a2); break;
+    case 'unblock': unblockVisitor(a1); break;
+    case 'geo': toggleGeo(i); break;
+    case 'filter': applyFilterFromEl(el); break;
+    case 'clear-filter': clearFilter(); break;
+    case 'move': moveSite(i, parseInt(a2, 10)); break;
+    case 'delete-site': deleteSiteByIdx(i); break;
+    case 'regen-key': regenSiteKey(i); break;
+    case 'user-role': userSetRole(a1, a2); break;
+    case 'user-status': userSetStatus(a1, a2); break;
+    case 'user-reset-pwd': userResetPwd(a1); break;
+    case 'user-delete': userDelete(a1); break;
+  }
+});
 
 function setTip(msg, isWarn){
   var t = document.getElementById('tip');
@@ -348,7 +404,9 @@ function loadSites(){
           currentSite = res.sites[0];
           initRangeSelector();
           setTip('');
-          loadData();
+          // 首屏必须走 switchTab：三个自动刷新定时器只在 switchTab 里创建，
+          // 直接 loadData() 会让看板永远停在首屏快照（刷新指示器却显示「自动刷新中」）。
+          switchTab(currentTab);
         } else {
           var msg = res.error || res.msg || t('未获取到站点');
           setTip(t('暂无站点数据。请先在被统计网页中嵌入 tracker.js 埋点脚本，产生真实访问事件后数据会自动刷新。'));
@@ -391,9 +449,11 @@ function initRangeSelector(){
   var sel = document.getElementById('selRange');
   // 预设始终可点；月份仅展示「有数据的月份」
   if(currentSite){
+    var seq = nextSeq('months'), reqSite = currentSite;
     fetch(apiUrl('/api/months?site='+encodeURIComponent(currentSite)))
       .then(function(r){ return r.json(); })
       .then(function(res){
+        if(seq !== _reqSeq.months || reqSite !== currentSite) return;
         safeCall(function(){
           var months = (res.status && res.data) ? res.data : [];
           var mopts = '';
@@ -421,7 +481,7 @@ function initRangeSelector(){
           }
         });
       })
-      .catch(function(e){ console.error(e); sel.innerHTML = opts; });
+      .catch(function(e){ if(seq !== _reqSeq.months || reqSite !== currentSite) return; console.error(e); sel.innerHTML = opts; });
   } else {
     sel.innerHTML = opts;
     if(currentRange.indexOf('custom:')===0){
@@ -438,6 +498,8 @@ function initRangeSelector(){
 }
 
 function onRangeChange(){
+  // 区间变了，旧展开项已不在新结果里；不清空会让 autoRefreshPaused 永久为 true
+  expandedVisitors = {}; checkAutoRefreshPause();
   var sel = document.getElementById('selRange');
   var val = sel.value;
   if(val === 'custom'){
@@ -458,6 +520,7 @@ function onRangeChange(){
 
 function onSiteChange(){
   currentSite = document.getElementById('selSite').value;
+  expandedVisitors = {}; checkAutoRefreshPause();
   initRangeSelector();
   loadData();
 }
@@ -513,9 +576,11 @@ function loadData(only, fresh){
   // 自动刷新（60s）与切站点/切区间保持走缓存，避免击穿统计缓存。
   var statsUrl = '/api/stats?site='+encodeURIComponent(currentSite)+getRangeParams()
                  + (fresh ? '&fresh=1' : '');
+  var seq = nextSeq('stats');
   fetch(apiUrl(statsUrl))
     .then(function(r){ return r.json(); })
     .then(function(res){
+      if(seq !== _reqSeq.stats) return;   // 旧请求（切站点/区间前的）直接丢弃
       safeCall(function(){
         if(!res.status){ setLoading(false); setTip(t('统计失败：')+(res.msg||res.error||t('未知错误')), true); return; }
         setTip('');
@@ -530,15 +595,16 @@ function loadData(only, fresh){
           return;
         }
         renderOverview(res.data);
-        renderVisitorsStatic(res.data);
-        renderContent(res.data);
-        renderSources(res.data);
-        renderGeo(res.data);
-        renderPerf(res.data);
-        if(currentTab==='realtime') loadRecent(true);
+        // F8：隐藏页签的图表按需渲染（切页签时 switchTab 会带 only=tab 重新取数并渲染），
+        // 原来首屏一次性 init 8 个 ECharts + 注册地图，其中多数容器宽高还是 0。
+        if(currentTab==='visitors') renderVisitorsStatic(res.data);
+        else if(currentTab==='content') renderContent(res.data);
+        else if(currentTab==='sources'){ renderSources(res.data); renderGeo(res.data); }
+        else if(currentTab==='perf') renderPerf(res.data);
+        else if(currentTab==='realtime') loadRecent(true);
       });
     })
-    .catch(function(e){ setLoading(false); setTip(t('加载失败：')+e); });
+    .catch(function(e){ if(seq !== _reqSeq.stats) return; setLoading(false); setTip(t('加载失败：')+e); });
 }
 
 function updateRefreshIndicator(){
@@ -834,10 +900,10 @@ function renderPerf(d){
     var devs = Object.keys(bd);
     var order = ['桌面','手机','平板'];
     devs.sort(function(a,b){ var ia=order.indexOf(a), ib=order.indexOf(b); if(ia<0)ia=99; if(ib<0)ib=99; return ia-ib; });
-    var html = '<button class="seg-btn'+(currentPerfDevice==='all'?' active':'')+'" onclick="clickPerfDevice(\'all\', this)">'+t('全部')+'</button>';
+    var html = '<button class="seg-btn'+(currentPerfDevice==='all'?' active':'')+'" data-act="perfdev" data-a1="all">'+t('全部')+'</button>';
     for(var i=0;i<devs.length;i++){
       var dv=devs[i]; var cnt=(bd[dv]&&bd[dv].count)||0;
-      html += '<button class="seg-btn'+(currentPerfDevice===dv?' active':'')+'" onclick="clickPerfDevice(\''+dv+'\', this)">'+t(dv)+' <span class="seg-cnt">'+fmtNum(cnt)+'</span></button>';
+      html += '<button class="seg-btn'+(currentPerfDevice===dv?' active':'')+'" data-act="perfdev" data-a1="'+escapeHtml(dv)+'">'+t(dv)+' <span class="seg-cnt">'+fmtNum(cnt)+'</span></button>';
     }
     seg.innerHTML = html;
   }
@@ -878,9 +944,11 @@ function renderVisitorsStatic(d){
 
 function loadVisitors(){
   if(!currentSite) return;
+  var seq = nextSeq('visitors');
   fetch(apiUrl('/api/visitors?site='+encodeURIComponent(currentSite)+getRangeParams()+getSourceParams()+getInquiryParams()))
     .then(function(r){return r.json();})
     .then(function(res){
+      if(seq !== _reqSeq.visitors) return;
       safeCall(function(){
         if(!res.status) return;
         if(typeof res.inquiry_count === 'number'){
@@ -935,7 +1003,7 @@ function renderVisitors(rows){
     '<th class="right">'+t('停留')+'</th>'+
     '<th class="right">'+t('最近活跃')+'</th>'+
     '</tr></thead><tbody id="visitorTbody"></tbody></table>'+
-    '<div id="visitorMore" class="more-row" style="display:none"><button class="btn ghost" onclick="loadMoreVisitors()">'+t('加载更多')+'</button></div>';
+    '<div id="visitorMore" class="more-row" style="display:none"><button class="btn ghost" data-act="more-visitors">'+t('加载更多')+'</button></div>';
   renderVisitorChunk();
 }
 
@@ -949,7 +1017,7 @@ function buildVisitorRow(v, i){
   // P0-XSS：visitor 是不透明标识符，但会被拼进 **双引号** HTML 属性（onclick）。
   // 用 attrJsArg() 做两层转义（JS 字符串转义 → HTML 属性转义），顺序不能反。
   var vid = attrJsArg(v.visitor);
-  var click = hasActions ? 'onclick="toggleVisitor('+i+',\''+vid+'\')"' : '';
+  var click = hasActions ? 'data-act="visitor" data-a1="'+i+'" data-a2="'+vid+'"' : '';
   var suspect = !!v.suspicious;
   var suspectBadge = '';
   if(suspect){
@@ -1058,7 +1126,7 @@ function renderBlocked(){
     h+='<div class="blocked-item"><div class="bi-main">'+
       '<div class="mono">'+shortId(b.visitor)+(b.site?(' · '+escapeHtml(b.site)):'')+'</div>'+
       '<div class="bi-isp">'+(b.isp?escapeHtml(b.isp)+' ':'')+(b.asn?'<span class="seg-tag">AS'+escapeHtml(String(b.asn))+'</span> · ':'· ')+(b.reason?escapeHtml(b.reason):t('手动屏蔽'))+(when?(' · '+when):'')+'</div>'+
-      '</div><button class="mini adm" onclick="unblockVisitor(\''+vidEsc+'\')">'+t('恢复')+'</button></div>';
+      '</div><button class="mini adm" data-act="unblock" data-a1="'+vidEsc+'">'+t('恢复')+'</button></div>';
   }
   el.innerHTML=h;
 }
@@ -1089,11 +1157,13 @@ function devClass(dev){ return dev==='手机'?'dev-mobile':(dev==='平板'?'dev-
 
 function loadRecent(isLive){
   if(!currentSite) return;
+  var seq = nextSeq('recent');
   var windowMin = document.getElementById('selWindow').value || 10;
   document.getElementById('liveWindowLabel').textContent = t('近 {n} 分钟', windowMin);
   fetch(apiUrl('/api/recent?site='+encodeURIComponent(currentSite)+'&window='+windowMin+'&limit=500'))
     .then(function(r){return r.json();})
     .then(function(res){
+      if(seq !== _reqSeq.recent) return;
       safeCall(function(){
         if(!res.status) return;
         var rows=res.data||[];
@@ -1325,7 +1395,7 @@ function renderGeoTree(tree){
     var c=tree[i];
     var hasCities = c.cities && c.cities.length;
     var icon = hasCities ? '<span class="expand-icon" id="gexp-'+i+'">▶</span>' : '<span style="color:var(--faint);font-size:10px">—</span>';
-    var click = hasCities ? 'onclick="toggleGeo('+i+')"' : '';
+    var click = hasCities ? 'data-act="geo" data-a1="'+i+'"' : '';
       h+='<tr class="visitor-row" '+click+'>'
       +'<td>'+icon+'</td>'
       +'<td>'+escapeHtml(countryName(c.code, c.name))+'</td>'
@@ -1397,14 +1467,15 @@ function escapeHtml(s){
 // ===== 来源筛选（来源页锚点 + 访客标签下拉，均按统一来源类型筛选访客）=====
 var activeFilter = null;  // {kind:'source'|'refdomain', value, label}
 function filterAnchor(kind, value, label){
-  return '<a class="filter-link" href="javascript:void(0)" data-kind="'+escapeHtml(kind)+'" '+
-    'data-val="'+escapeHtml(value)+'" onclick="applyFilterFromEl(this)">'+escapeHtml(label)+'</a>';
+  return '<a class="filter-link" href="#" data-kind="'+escapeHtml(kind)+'" '+
+    'data-val="'+escapeHtml(value)+'" data-act="filter">'+escapeHtml(label)+'</a>';
 }
 function applyFilterFromEl(el){
   applyFilter(el.getAttribute('data-kind'), el.getAttribute('data-val'), el.textContent);
 }
 function applyFilter(kind, value, label){
   activeFilter = {kind:kind, value:value, label:label};
+  expandedVisitors = {};
   renderFilterChip();
   switchTab('visitors');
   safeCall(loadVisitors);
@@ -1413,12 +1484,14 @@ function applyFilter(kind, value, label){
 // 访客标签下拉筛选（已在访客标签内，不切标签）
 function setSourceFilter(kind, value, label){
   activeFilter = {kind:kind, value:value, label:label};
+  expandedVisitors = {}; checkAutoRefreshPause();
   renderFilterChip();
   safeCall(loadVisitors);
   safeCall(function(){ loadRecent(true); });
 }
 function clearFilter(){
   activeFilter = null;
+  expandedVisitors = {}; checkAutoRefreshPause();
   renderFilterChip();
   populateVisitorSourceFilter();
   safeCall(loadVisitors);
@@ -1471,7 +1544,7 @@ function renderFilterChip(){
   if(!activeFilter){ chip.style.display='none'; chip.innerHTML=''; return; }
   chip.style.display='inline-flex';
   chip.innerHTML = t('来源筛选：')+'<b>'+escapeHtml(activeFilter.label)+'</b>'+
-    '<span class="filter-x" title="'+t('清除筛选')+'" onclick="clearFilter()">×</span>';
+    '<span class="filter-x" title="'+t('清除筛选')+'" data-act="clear-filter">×</span>';
 }
 function getSourceParams(){
   if(!activeFilter) return '';
@@ -1495,7 +1568,7 @@ function renderInquiryChip(){
   if(!chip) return;
   if(!inquiryOnly){ chip.style.display='none'; chip.innerHTML=''; return; }
   chip.style.display='inline-flex';
-  chip.innerHTML = t('仅看：')+'<b>'+t('潜在目标访客')+'</b><span class="filter-x" title="'+t('清除筛选')+'" onclick="toggleInquiryFilter()">×</span>';
+  chip.innerHTML = t('仅看：')+'<b>'+t('潜在目标访客')+'</b><span class="filter-x" title="'+t('清除筛选')+'" data-act="inquiry">×</span>';
 }
 
 function onWindowChange(){
@@ -1539,9 +1612,13 @@ function switchTab(tab){
   }
 }
 function checkAutoRefreshPause(){
-  // 展开任意访客详情，或站点管理/弹窗打开时暂停自动刷新
+  // 展开任意访客详情，或任一弹窗打开时暂停自动刷新（原来只检查 siteModal）
   var hasExpanded = Object.keys(expandedVisitors).length > 0;
-  var modalOpen = document.getElementById('siteModal') && document.getElementById('siteModal').style.display === 'flex';
+  var modalOpen = false;
+  var modals = document.querySelectorAll('.modal');
+  for(var i=0;i<modals.length;i++){
+    if(modals[i].style.display === 'flex'){ modalOpen = true; break; }
+  }
   setAutoRefreshPaused(hasExpanded || modalOpen);
 }
 
@@ -1680,16 +1757,16 @@ function renderManagedSites(){
       +'<span class="name">'+escapeHtml(s.site)+'</span>'
       +(s.label ? '<span class="label">'+escapeHtml(s.label)+'</span>' : '')+'</div>'
       +'<div class="ops">'
-      +'<button class="mini arrow adm" title="'+t('上移')+'" onclick="moveSite('+i+',-1)"'+(i===0?' disabled':'')+'>▲</button>'
-      +'<button class="mini arrow adm" title="'+t('下移')+'" onclick="moveSite('+i+',1)"'+(i===managedSites.length-1?' disabled':'')+'>▼</button>'
-      +'<button class="mini danger adm" onclick="deleteSiteByIdx('+i+')">'+t('删除')+'</button>'
+      +'<button class="mini arrow adm" title="'+t('上移')+'" data-act="move" data-a1="'+i+'" data-a2="-1"'+ (i===0?' disabled':'') +'>▲</button>'
+      +'<button class="mini arrow adm" title="'+t('下移')+'" data-act="move" data-a1="'+i+'" data-a2="1"'+ (i===managedSites.length-1?' disabled':'') +'>▼</button>'
+      +'<button class="mini danger adm" data-act="delete-site" data-a1="'+i+'">'+t('删除')+'</button>'
       +'</div></div>'
       +'<div class="code-box" style="margin-top:10px">'
       +'<pre id="scode_'+i+'">'+escapeHtml(buildEmbedCode(s.site_key))+'</pre>'
       +'<div class="code-actions">'
-      +'<button class="mini adm" onclick="copyText(\'scode_'+i+'\')">'+t('复制埋点代码')+'</button>'
-      +(s.site_key ? '' : '<button class="mini adm" onclick="regenSiteKey('+i+')">'+t('启用令牌')+'</button>')
-      +'<button class="mini adm" onclick="regenSiteKey('+i+')">'+t('重新生成令牌')+'</button>'
+      +'<button class="mini adm" data-act="copy" data-a1="scode_'+i+'">'+t('复制埋点代码')+'</button>'
+      +(s.site_key ? '' : '<button class="mini adm" data-act="regen-key" data-a1="'+i+'">'+t('启用令牌')+'</button>')
+      +'<button class="mini adm" data-act="regen-key" data-a1="'+i+'">'+t('重新生成令牌')+'</button>'
       +'</div></div></div>';
   }
   el.innerHTML=h;
@@ -1790,8 +1867,9 @@ setInterval(tickHudClock,1000);
 function openUsers(){
   document.getElementById('userModal').style.display='flex';
   loadUsersList();
+  checkAutoRefreshPause();
 }
-function closeUsers(){ document.getElementById('userModal').style.display='none'; }
+function closeUsers(){ document.getElementById('userModal').style.display='none'; checkAutoRefreshPause(); }
 function loadUsersList(){
   fetch(apiUrl('/api/admin/users'))
     .then(function(r){ return r.json(); })
@@ -1811,10 +1889,10 @@ function renderUsersList(list){
     var ops='';
     if(currentUser && u.username!==currentUser.username){
       var uEsc=escapeHtml(u.username).replace(/'/g,'&#39;');
-      ops += '<button class="mini" onclick="userSetRole(\''+uEsc+'\',\''+(u.role==='admin'?'viewer':'admin')+'\')">'+(u.role==='admin'?t('设为普通'):t('设为管理员'))+'</button>';
-      ops += '<button class="mini" onclick="userSetStatus(\''+uEsc+'\',\''+(u.status==='active'?'disabled':'active')+'\')">'+(u.status==='active'?t('停用'):t('启用'))+'</button>';
-      ops += '<button class="mini" onclick="userResetPwd(\''+uEsc+'\')">'+t('重置密码')+'</button>';
-      ops += '<button class="mini danger" onclick="userDelete(\''+uEsc+'\')">'+t('删除')+'</button>';
+      ops += '<button class="mini" data-act="user-role" data-a1="'+uEsc+'" data-a2="'+(u.role==='admin'?'viewer':'admin')+'">'+(u.role==='admin'?t('设为普通'):t('设为管理员'))+'</button>';
+      ops += '<button class="mini" data-act="user-status" data-a1="'+uEsc+'" data-a2="'+(u.status==='active'?'disabled':'active')+'">'+(u.status==='active'?t('停用'):t('启用'))+'</button>';
+      ops += '<button class="mini" data-act="user-reset-pwd" data-a1="'+uEsc+'">'+t('重置密码')+'</button>';
+      ops += '<button class="mini danger" data-act="user-delete" data-a1="'+uEsc+'">'+t('删除')+'</button>';
     } else {
       ops += '<span style="color:var(--muted);font-size:12px">'+t('（当前登录）')+'</span>';
     }
