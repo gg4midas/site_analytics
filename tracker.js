@@ -15,10 +15,12 @@
  *   - 自动从当前页面读取 site（优先取脚本标签 data-site，否则用 location.hostname）
  *   - 多语言/分域名站点（如 WPML 一套代码、www/de/fr 多域名）：只须在共享模板部署一次本脚本、
  *     省略 data-site，tracker 会用当前访问域名(location.hostname)自动区分各语言站点，无需每域各部署一份
- *   - 生成稳定的访客 ID（localStorage，1 年）与会话 ID（sessionStorage）
+ *   - 生成稳定的访客 ID 与会话 ID（第一方 cookie：访客 1 年、会话 30 分钟滑动；跨同主域子域共享）
  *   - 上报 pageview（页面加载 / SPA 路由变更）与 pagehide（含停留时长）
  *   - 真实浏览器才执行 JS，爬虫 / 监控探针绝大多数不会触发，信噪比高
- *   - 可设 data-respect-dnt="true" 尊重浏览器「不跟踪」设置
+ *   - 隐私默认开启：默认尊重浏览器 DNT / GPC；可设 data-respect-dnt="false" 关闭该尊重。
+ *     另支持退出（ssa_optout cookie + window.ssaOptOut()/ssaOptIn()）与同意门控
+ *     data-require-consent="true"（需页面先置 window.ssaConsent = true 才上报）。
  */
 (function () {
   'use strict';
@@ -38,15 +40,29 @@
   var SITE_ID = (tag && (tag.getAttribute('data-id') || tag.getAttribute('data-key'))) || '';
   var ENDPOINT = (tag && tag.getAttribute('data-endpoint')) ||
                  (tag ? tag.src.split('/tracker')[0] : location.origin) + '/api/event';
-  var RESPECT_DNT = !!(tag && tag.getAttribute('data-respect-dnt') === 'true');
+  // 隐私默认开启：默认尊重 Do Not Track 与 Global Privacy Control；
+  // 仅当显式 data-respect-dnt="false" 时才不理会这些信号（旧写法 data-respect-dnt="true" 仍兼容）。
+  var RESPECT_PRIVACY = !(tag && tag.getAttribute('data-respect-dnt') === 'false');
+  // 同意门控（可选）：data-require-consent="true" 时，需页面先把 window.ssaConsent 置为 true
+  // （通常在 CMP 的「接受」回调里），否则不建 cookie、不发任何请求。
+  var REQUIRE_CONSENT = !!(tag && tag.getAttribute('data-require-consent') === 'true');
   var DEBUG = !!(tag && tag.getAttribute('data-debug') === 'true');
   if (DEBUG) console.log('[tracker] site=' + SITE + ' endpoint=' + ENDPOINT);
 
-  // 尊重 Do Not Track
-  if (RESPECT_DNT && (navigator.doNotTrack === '1' || navigator.doNotTrack === 'yes' ||
-      window.doNotTrack === '1')) {
+  // 退出 / 重新加入：站点隐私页可放「退出访问统计」链接调用 window.ssaOptOut()；
+  // 退出后写 ssa_optout=1（1 年），tracker 直接退出；window.ssaOptIn() 撤销。
+  if (!window.ssaOptOut) {
+    window.ssaOptOut = function () { try { writeCookie('ssa_optout', '1', 365 * 24 * 3600); } catch (e) {} };
+    window.ssaOptIn = function () { try { writeCookie('ssa_optout', '', 0); } catch (e) {} };
+  }
+
+  // 退出 cookie / DNT / GPC / 未获同意 —— 任一命中直接退出（不写任何统计 cookie、不发请求）
+  if (readCookie('ssa_optout')) return;
+  if (RESPECT_PRIVACY && (navigator.doNotTrack === '1' || navigator.doNotTrack === 'yes' ||
+      window.doNotTrack === '1' || navigator.globalPrivacyControl === true)) {
     return;
   }
+  if (REQUIRE_CONSENT && window.ssaConsent !== true) return;
 
   // 无头 / 自动化浏览器（双重保险，服务端也会再过滤 UA）
   if (navigator.webdriver) return;
@@ -77,8 +93,10 @@
   }
   function writeCookie(k, v, maxAge) {
     var d = cookieDomain();
+    // 合规：HTTPS 页面下加 Secure（本地 http 开发不加，否则写不进 cookie）
     var s = k + '=' + encodeURIComponent(v) + '; path=/; max-age=' + maxAge +
-            '; SameSite=Lax' + (d ? ('; domain=' + d) : '');
+            '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '') +
+            (d ? ('; domain=' + d) : '');
     document.cookie = s;
   }
 

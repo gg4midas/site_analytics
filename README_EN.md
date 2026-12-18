@@ -589,7 +589,9 @@ Place the following line before `</body>` on every page (or in the site-wide tem
 
 - **`data-site`**: Site identifier (domain recommended); the dashboard groups by it. When omitted, it auto-takes the current `location.hostname`.
 - **Cross-origin**: The script is hosted on your analytics domain and reports to the same-domain `/api/event`; CORS is open, no extra config needed.
-- **`data-respect-dnt="true"`** (optional): Respect the browser's "Do Not Track" setting; visitors with DNT on will not be reported when enabled.
+- **Privacy is on by default**: Do Not Track and Global Privacy Control are respected out of the box (visitors with either signal are not reported and get no tracking cookie). Set `data-respect-dnt="false"` explicitly to disable that (the legacy `data-respect-dnt="true"` still works).
+- **Consent gate (optional)**: add `data-require-consent="true"` to the script tag; reporting and tracking cookies only start after the page sets `window.ssaConsent = true` (typically in your cookie banner's accept callback).
+- **Visitor opt-out**: put an "opt out of analytics" link on your privacy page calling `window.ssaOptOut()` (sets `ssa_optout=1` for 1 year); `window.ssaOptIn()` reverses it.
 - **`data-endpoint="https://your-analytics-domain.com/api/event"`** (optional): Explicitly specify the reporting address, preventing miscalculation if the script is accidentally altered.
 - **SPA / front-end routing**: `tracker.js` listens for `pushState` / `popstate`; single-page-app route changes auto-report under the new path, no manual call needed.
 
@@ -671,7 +673,7 @@ Geographic distribution depends on the MaxMind GeoLite2 database and is **disabl
 
 - **Bounce rate**: sessions with only 1 pageview / total sessions.
 - **Average time on site**: per-session sum of time-on-site reported via `pagehide`, then averaged (sessions that closed too fast to trigger reporting are excluded).
-- **Unique visitors (UV)**: based on the visitor ID assigned by the tracker (`localStorage`, ~1 year validity), **not IP**, so it is unaffected by NAT / shared egress IP and closer to the real headcount.
+- **Unique visitors (UV)**: based on the first-party visitor cookie assigned by the tracker (`ssa_visitor`, ~1 year validity), **not IP**, so it is unaffected by NAT / shared egress IP and closer to the real headcount.
 - **Session**: partitioned by visitor ID + active window (a session ends after 30 minutes of no new event by default).
 - **Page performance (Core Web Vitals) accuracy notes**:
   - **FCP / LCP / TTFB / CLS are Real-User Measurements (RUM)**: the header summary uses the interval **P75 (75th percentile)**, consistent with Google PageSpeed Insights' field data; accuracy depends on sample size (the "samples" count `perf_count` at the top-right of the panel) — the smaller the sample, the wider the P75 confidence interval; base conclusions on data over a sufficiently long traffic period.
@@ -713,16 +715,26 @@ A new note under the overview KPIs reads: `Soft-blocked N times (P% of accepted 
 
 ## Privacy and Compliance
 
-- Does not collect form content, does not collect precise GPS coordinates.
-- With GeoIP enabled, only resolves the visitor IP to a **country / city level** approximate location (from the local MaxMind database, **uploaded to no third party**), used for geographic distribution; raw IP is not stored.
-- The visitor ID is randomly generated and not tied to a personal identity.
-- If you need to satisfy the notification obligations of GDPR / PIPL etc., state in your site's privacy policy that this analytics tool is used.
+See [PRIVACY.md](PRIVACY.md) for the full data inventory and an operator checklist. Key points:
+
+| Category | Collected / stored | Notes |
+|---|---|---|
+| Page behavior | Path (query string stripped server-side), referrer URL (raw, max 300 chars), dwell duration, event type | Reported by first-party `tracker.js` |
+| Visitor identity | First-party cookies `ssa_visitor` (1 year, shared across subdomains of the same root) and `ssa_session` (30-minute sliding) | Randomly generated; falls back to localStorage / per-page ID when cookies are blocked |
+| Environment | User-Agent (raw, max 500 chars, also parsed into device/browser/OS), UI language, screen resolution, optional CWV metrics | Used for device and performance dimensions |
+| Network | IP is **never stored**: resolved in memory to country/city and ISP (local MaxMind DB, no upload) and discarded | No IP column in the application database |
+| Never collected | Form contents, precise GPS, names/emails or other direct identifiers | — |
+
+- **Compliance switches**: DNT / Global Privacy Control respected by default; `data-require-consent="true"` gives "no reporting before consent"; `window.ssaOptOut()` lets a visitor opt out; tracking cookies get `Secure` under HTTPS.
+- **Retention & deletion**: events and blocked-visitor records are purged per retention period (default 720 days, configurable **7–3650**); logs only keep an 8-char hash of visitor IDs; deleting a site removes all its events. See PRIVACY.md for per-visitor deletion / export.
+- **Reverse-proxy logs**: the app writes no access log, but Nginx etc. still log IP + URI; disable `access_log` on the analytics vhost if that matters (PRIVACY.md has a ready-to-use snippet).
+- **Third parties**: nothing is sent anywhere; GeoIP, ECharts and the world map are all local; no cross-border transfer in self-hosted setups.
 
 ---
 
 ## FAQ / Troubleshooting
 
-- **No sites on the dashboard**: Confirm `tracker.js` is embedded on the target site and there is real traffic; check F12 → Network for a `/api/event` request (should be 204).
+- **No sites on the dashboard**: Confirm `tracker.js` is embedded on the target site and there is real traffic; check F12 → Network for an `/api/event` request (200 on success, 400 if fields rejected, 403 if the deploy token fails).
 - **Events not in the database**: Check `data/run.log` or `data/debug.log`; confirm the reporting UA was not misjudged as a crawler (a normal browser won't be).
 - **Charts not showing**: Confirm `static/echarts.min.js` exists and is reachable.
 - **Geography empty**: GeoIP not enabled — confirm `pip install maxminddb`, the `.mmdb` downloaded, and the backend restarted.

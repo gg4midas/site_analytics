@@ -600,7 +600,9 @@ sa-console rollback <tag>          # 例如 sa-console rollback v1.2.0
 ```
 
 - 说明：脚本运行时动态加载 `tracker.js` 并向同域 `/api/event` 上报，已开放 CORS，无需额外配置；`data-endpoint` 显式指定上报地址，防止脚本被意外改造时算错目标。
-- **`data-respect-dnt="true"`**（可选）：尊重浏览器「不跟踪（Do Not Track）」设置，开启后带 DNT 的访客不上报。
+- **隐私默认开启**：默认尊重浏览器 `Do Not Track` 与 `Global Privacy Control`（带这些信号的访客不上报、不写统计 Cookie）；如确需关闭，显式设 `data-respect-dnt="false"`（旧写法 `data-respect-dnt="true"` 仍兼容）。
+- **同意门控（可选）**：给 script 标签加 `data-require-consent="true"` 后，只有页面先把 `window.ssaConsent = true`（通常放在 Cookie 同意工具「接受」回调里）才会上报；未同意前不写任何统计 Cookie。
+- **访客退出**：站点隐私页可放「退出访问统计」链接调用 `window.ssaOptOut()`（写入 `ssa_optout=1`，1 年）；`window.ssaOptIn()` 撤销。
 - **SPA / 前端路由**：`tracker.js` 监听 `pushState` / `popstate`，单页应用路由切换会自动按新路径上报，无需手动调用。
 - **站点标识**：默认取当前 `location.hostname` 自动分组；多语言 / 子域站点见下方说明，无需手动指定。
 
@@ -686,7 +688,7 @@ sa-console rollback <tag>          # 例如 sa-console rollback v1.2.0
 
 - **跳出率**：仅含 1 个 pageview 的会话 / 总会话。
 - **平均停留**：按会话汇总 `pagehide` 上报的停留时长后取均值（关闭过快未触发上报的会话不计入）。
-- **独立访客（UV）**：基于埋点分配的访客 ID（`localStorage`，约 1 年有效期），**非 IP**，因此不受 NAT / 共享出口 IP 影响，更接近真实人数。
+- **独立访客（UV）**：基于埋点分配的第一方 Cookie 访客 ID（`ssa_visitor`，约 1 年有效期），**非 IP**，因此不受 NAT / 共享出口 IP 影响，更接近真实人数。
 - **会话**：基于访客 ID + 活跃窗口（默认 30 分钟无新事件则会话结束）划分。
 - **页面性能（Core Web Vitals）精度说明**：
   - **FCP / LCP / TTFB / CLS 为真实用户测量（RUM）**：头部汇总取区间 **P75（第 75 分位）**，口径与 Google PageSpeed Insights 的 field data 一致；精度取决于采样量（面板右上角「采样」数 `perf_count`），样本越小、P75 置信区间越宽，建议以足够流量周期的数据为准。
@@ -728,16 +730,26 @@ sa-console rollback <tag>          # 例如 sa-console rollback v1.2.0
 
 ## 隐私与合规
 
-- 不采集表单内容、不采集精确 GPS 坐标。
-- 启用 GeoIP 后，仅按访问者 IP 解析**国家 / 城市级别**的大致位置（来自本地 MaxMind 数据库，**不上传任何第三方**），用于地域分布统计；不存储原始 IP。
-- 访客 ID 为随机生成，不与个人身份绑定。
-- 如需满足 GDPR /《个人信息保护法》等告知义务，请在网站隐私政策中说明使用了本站统计。
+完整清单与运营者检查表见 [PRIVACY.md](PRIVACY.md)。要点：
+
+| 类别 | 采集 / 存储 | 说明 |
+|---|---|---|
+| 页面行为 | 路径（服务端剥离查询串）、来路 URL（原文，最长 300 字）、停留时长、事件类型 | 由第一方 `tracker.js` 上报 |
+| 访客标识 | 第一方 Cookie `ssa_visitor`（1 年，跨同主域子域共享）、`ssa_session`（30 分钟滑动） | 随机生成；关闭 Cookie 时退化为 localStorage / 每页新 ID |
+| 环境 | User-Agent（原文最长 500 字，并解析出设备/浏览器/OS）、界面语言、屏幕分辨率、可选 CWV 性能指标 | 用于设备/性能维度统计 |
+| 网络 | IP **不入库**：仅在内存中解析国家/城市与运营商（本地 MaxMind 库，不上传第三方），随即丢弃 | 应用数据库无 IP 列 |
+| 不采集 | 表单内容、精确 GPS、姓名/邮箱等直接身份信息 | — |
+
+- **合规开关**：默认尊重 Do Not Track / Global Privacy Control；`data-require-consent="true"` 可实现「同意前不上报」；`window.ssaOptOut()` 提供访客退出；HTTPS 下统计 Cookie 自动带 `Secure`。
+- **保留与删除**：事件与屏蔽记录按保留期自动清理（默认 720 天，可设 **7–3650** 天）；日志仅记录哈希后的访客标识前 8 位；删除站点会清空该站点全部事件。按访客删除 / 数据导出方法见 PRIVACY.md。
+- **反向代理日志**：应用不写访问日志，但 Nginx 等反代会记录 IP + URI；对隐私敏感请在统计域名 vhost 关闭 `access_log`（PRIVACY.md 给出现成片段）。
+- **第三方**：不向任何第三方发送数据；GeoIP、ECharts、地图数据全部本地文件；自托管场景无跨境传输。
 
 ---
 
 ## 常见问题 / 排错
 
-- **面板无站点**：确认目标站已嵌入 `tracker.js` 且有真实访问；F12 看 Network 是否有 `/api/event` 请求（应为 204）。
+- **面板无站点**：确认目标站已嵌入 `tracker.js` 且有真实访问；F12 看 Network 是否有 `/api/event` 请求（成功返回 200；字段被拒返回 400；令牌失败 403）。
 - **事件未入库**：检查 `data/run.log` 或 `data/debug.log`；确认上报 UA 未被误判为爬虫（正常浏览器不会）。
 - **图表不显示**：确认 `static/echarts.min.js` 存在且可访问。
 - **地域为空**：GeoIP 未启用——确认已 `pip install maxminddb`、已下载 `.mmdb`、且重启了后端。

@@ -300,9 +300,9 @@
       <div id="siteList"></div>
       <div class="retention-box">
         <div class="dc-title" data-i18n="② 数据保留策略">② 数据保留策略</div>
-        <div class="dc-note" data-i18n="系统会按保留期自动清理超过期限的原始访问事件（启动与运行时执行），以控制数据库体积。默认保留 720 天。">系统会按保留期自动清理超过期限的原始访问事件（启动与运行时执行），以控制数据库体积。默认保留 720 天。</div>
+        <div class="dc-note" data-i18n="系统会按保留期自动清理超过期限的原始访问事件与屏蔽记录（启动与运行时执行），以控制数据库体积。默认保留 720 天，可设范围 7–3650 天。">系统会按保留期自动清理超过期限的原始访问事件与屏蔽记录（启动与运行时执行），以控制数据库体积。默认保留 720 天，可设范围 7–3650 天。</div>
         <div class="retention-row">
-          <input id="retentionDays" type="number" min="30" step="30" placeholder="720">
+          <input id="retentionDays" type="number" min="7" max="3650" step="1" placeholder="720">
           <span style="color:var(--muted);font-size:12px" data-i18n="天">天</span>
           <button class="mini adm" data-act="save-retention" data-i18n="保存保留期">保存保留期</button>
           <button class="mini danger adm" data-act="cleanup" data-i18n="立即清理过期数据">立即清理过期数据</button>

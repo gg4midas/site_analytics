@@ -13,3 +13,16 @@
     copytruncate
     su site_analytics site_analytics
 }
+
+# 反向代理日志（可选）：把路径换成实际站点日志。隐私优先时建议在站点 vhost 里
+# 直接 `access_log off;`（见 PRIVACY.md），仅保留并轮转 error_log 即可。
+# /www/wwwlogs/example.com.error.log
+# /www/wwwlogs/example.com.log {
+#     daily
+#     rotate 14
+#     compress
+#     delaycompress
+#     missingok
+#     notifempty
+#     copytruncate
+# }

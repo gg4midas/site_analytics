@@ -32,7 +32,7 @@
 set -u
 
 # 控制台自身版本（与 app.py 的 VERSION 相互独立；发布新版时同步更新）
-CONSOLE_VER="1.9.5"
+CONSOLE_VER="1.9.6"
 
 # GitHub 仓库（用于版本检查 / 升级 / 回滚）
 GITHUB_REPO="gg4midas/site_analytics"
@@ -580,7 +580,7 @@ do_install_release() {
     ( cd "$src" && find . -type f | sed 's#^\./##' | sort ) > "$tmp/actual.list"
     awk 'NF==2{print $2}' "$sums" 2>/dev/null | tr -d '\r' | sort > "$tmp/allowed.list"
     _extra=$(comm -23 "$tmp/actual.list" "$tmp/allowed.list" \
-             | grep -vE '^(README\.md|README_EN\.md|CONTRIBUTING\.md|\.gitignore|sha256sums\.txt|docs/.*|static/world\.json|tests/[A-Za-z0-9_.-]+\.py|\.github/workflows/[A-Za-z0-9_.-]+\.yml|deploy/logrotate\.d/[A-Za-z0-9_.-]+)$')
+             | grep -vE '^(README\.md|README_EN\.md|CONTRIBUTING\.md|PRIVACY\.md|SECURITY\.md|\.gitignore|sha256sums\.txt|docs/.*|static/world\.json|tests/[A-Za-z0-9_.-]+\.py|\.github/workflows/[A-Za-z0-9_.-]+\.yml|deploy/logrotate\.d/[A-Za-z0-9_.-]+)$')
     if [ -n "$_extra" ]; then
       echo "归档含清单外文件（未校验，拒绝安装）: $_extra"; rm -rf "$tmp"; return 1
     fi

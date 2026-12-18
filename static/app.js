@@ -1692,7 +1692,7 @@ function saveTimezone(){
 function saveRetention(){
   var inp=document.getElementById('retentionDays');
   var days=parseInt(inp.value,10);
-  if(!days || days<30){ setTip(t('保留天数至少为 30 天'), true); return; }
+  if(!days || days<7 || days>3650){ setTip(t('保留天数需为 7–3650 之间的整数'), true); return; }
   fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({retention_days:days})})
     .then(function(r){ return r.json(); })
@@ -1705,8 +1705,12 @@ function saveRetention(){
 }
 function cleanupNow(){
   var days=parseInt(document.getElementById('retentionDays').value,10);
+  var useDays = (days>=7 && days<=3650) ? days : null;
+  var target = useDays || '(当前保留期)';
+  // 合规：立即清理不可恢复，必须二次确认（原来点一下就直接删）
+  if(!confirm(t('确定清理超过保留期（{n} 天）的事件与屏蔽记录？此操作不可恢复。', target))){ return; }
   fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cleanup_now:true, days: (days>=30?days:undefined)})})
+    body:JSON.stringify({cleanup_now:true, days: (useDays||undefined)})})
     .then(function(r){ return r.json(); })
     .then(function(res){ safeCall(function(){
       var r=document.getElementById('retentionResult');

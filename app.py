@@ -69,11 +69,14 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.5"
+VERSION = "1.9.6"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
 STAY_CAP_SEC = 1800
+# 数据保留期允许范围（天）：合规上做最小留存，同时避免误配 1 天把统计库清空
+RETENTION_MIN_DAYS = 7
+RETENTION_MAX_DAYS = 3650
 MAX_BODY = 64 * 1024  # 请求体上限 64KB：防慢速/超大体请求占满线程池（slowloris / DoS）
 
 # ======================== 用户账户与会话（v1.5.0 起登录鉴权取代共享 token） ========================
@@ -311,6 +314,15 @@ class StatEngine(object):
 
     # ---------------- 日志 ----------------
     LOG_ROTATE_SIZE = 10 * 1024 * 1024   # v1.7.1：debug.log 超过 10MB 轮转为 .1（覆盖旧 .1）
+
+    @staticmethod
+    def _vid_tag(visitor):
+        """合规：日志不写访客明文 ID，只留 sha256 前 8 位（可关联排查、不可还原）。"""
+        try:
+            return hashlib.sha256((visitor or '').encode('utf-8')).hexdigest()[:8]
+        except Exception:
+            return '-'
+
     def _log(self, msg):
         try:
             # v1.7.1 日志轮转：避免长驻进程 debug.log 无限增长
@@ -1474,14 +1486,16 @@ class StatEngine(object):
             if row and row[0]:
                 d = int(row[0])
                 if d >= 1:
-                    return d
+                    # 合规：保留期统一夹在 7–3650 天（极小值会让清理几乎清空统计；过大等于无限留存）
+                    return max(RETENTION_MIN_DAYS, min(RETENTION_MAX_DAYS, d))
         except Exception:
             pass
         return default
 
     def set_retention_days(self, days):
         try:
-            days = max(1, int(days))
+            # 合规：服务端强制范围，防止 API 传 1 天把几乎全部历史数据清掉
+            days = max(RETENTION_MIN_DAYS, min(RETENTION_MAX_DAYS, int(days)))
             conn = self._conn()
             conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('retention_days', ?)",
                          (str(days),))
@@ -1594,7 +1608,7 @@ class StatEngine(object):
         try:
             if days is None:
                 days = self.get_retention_days()
-            days = max(1, int(days))
+            days = max(RETENTION_MIN_DAYS, min(RETENTION_MAX_DAYS, int(days)))
             cutoff = int((datetime.now(TZ_BEIJING) - timedelta(days=days)).timestamp() * 1000)
             conn = self._conn()
             if batch and batch > 0:
@@ -1613,8 +1627,18 @@ class StatEngine(object):
                 total = conn.execute("SELECT COUNT(*) FROM events WHERE ts < ?", (cutoff,)).fetchone()[0] or 0
                 conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
                 conn.commit()
+            # 合规：屏蔽记录同步按保留期清理（此前只增不减，4 万+ 行含访客 ID/运营商永久留存）。
+            # 事件已被清掉的访客无需再保留屏蔽行；仍活跃的访客下次上报时会被重新判定。
+            blocked_deleted = 0
+            try:
+                cur = conn.execute("DELETE FROM blocked_visitors WHERE created < ?", (cutoff,))
+                blocked_deleted = cur.rowcount or 0
+            except Exception as e:
+                self._log('cleanup blocked_visitors ERROR: %s' % e)
+            conn.commit()
             conn.close()
-            self._log('cleanup_old_events: 删除 %d 条（保留 %d 天）' % (total, days))
+            self._log('cleanup_old_events: 删除 %d 条事件、%d 条屏蔽记录（保留 %d 天）'
+                      % (total, blocked_deleted, days))
             return total
         except Exception as e:
             self._log('cleanup_old_events ERROR: %s' % e)
@@ -1671,7 +1695,7 @@ class StatEngine(object):
             conn.commit(); conn.close()
             with _stats_cache_lock:
                 _stats_cache.clear()  # 屏蔽影响统计口径，立即失效缓存（P1-2 / P0-C 加锁）
-            self._log('block_visitor: %s (site=%s reason=%s)' % (visitor, site, reason))
+            self._log('block_visitor: %s (site=%s reason=%s)' % (self._vid_tag(visitor), site, reason))
             return True
         except Exception as e:
             self._log('block_visitor ERROR: %s' % e)
@@ -1691,7 +1715,7 @@ class StatEngine(object):
                     self._dc_blocked_cache.discard(_k)
             with _stats_cache_lock:
                 _stats_cache.clear()  # 解除屏蔽后历史数据重新计入，立即失效缓存（P1-2 / P0-C 加锁）
-            self._log('unblock_visitor: %s' % visitor)
+            self._log('unblock_visitor: %s' % self._vid_tag(visitor))
             return True
         except Exception as e:
             self._log('unblock_visitor ERROR: %s' % e)
