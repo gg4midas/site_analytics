@@ -1,5 +1,15 @@
 // site_analytics v1.6.0 app logic (split from index.html)
 var currentUser = null;
+/* 版本号：从自身脚本标签的 ?v=__VER__ 读取，用于生成带版本号的埋点代码（升级即失效旧缓存） */
+var SA_VER = (function(){
+  try{
+    var s=document.querySelector('script[src*="app.js"]');
+    var m=s && s.src.match(/[?&]v=([^&#]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }catch(e){ return ''; }
+})();
+/* 数据合规：CSV 导出开关（默认关闭；需管理员在站点管理 → 数据合规 开启） */
+var exportEnabled = false;
 /* 会话失效统一拦截：任意 /api/* 返回 401（登录接口本身除外）时跳转登录页（v1.5.0） */
 (function(){
   var _origFetch = window.fetch;
@@ -161,6 +171,10 @@ document.addEventListener('click', function(e){
     case 'save-lead': saveLeadPatterns(); break;
     case 'reset-lead': resetLeadPatterns(); break;
     case 'save-tz': saveTimezone(); break;
+    case 'save-export': saveExportSetting(); break;
+    case 'delete-visitor': deleteVisitorData(); break;
+    case 'export-visitors': exportCsv('visitors'); break;
+    case 'export-daily': exportCsv('daily'); break;
     case 'blocked': toggleBlocked(); break;
     case 'close-users': closeUsers(); break;
     case 'create-user': createUser(); break;
@@ -1643,9 +1657,106 @@ function loadRetentionSettings(){
           }
           var tz=document.getElementById('tzOffset');
           if(tz && res.timezone_offset!=null) tz.value=res.timezone_offset;
+          var chk=document.getElementById('exportEnabledChk');
+          exportEnabled = !!res.export_enabled;
+          if(chk) chk.checked = exportEnabled;
+          applyExportUi();
         }
       });
     }).catch(function(e){ console.error(e); });
+}
+/* ---------------- 数据合规：CSV 导出开关 + DSR 按访客硬删 ---------------- */
+function applyExportUi(){
+  var on = !!(exportEnabled && currentUser && currentUser.role === 'admin');
+  var ids = ['btnExportVisitors','btnExportDaily','exportDailyWrap'];
+  for(var i=0;i<ids.length;i++){
+    var el=document.getElementById(ids[i]);
+    if(el) el.style.display = on ? '' : 'none';
+  }
+}
+function loadExportSetting(){
+  if(!currentUser) return;
+  fetch(apiUrl('/api/admin/settings'))
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if(res && res.status){
+        exportEnabled = !!res.export_enabled;
+        var chk=document.getElementById('exportEnabledChk');
+        if(chk) chk.checked = exportEnabled;
+        applyExportUi();
+      }
+    }).catch(function(){});
+}
+function saveExportSetting(){
+  var chk=document.getElementById('exportEnabledChk');
+  var on = !!(chk && chk.checked);
+  var out=document.getElementById('exportResult');
+  fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({export_enabled: on})})
+    .then(function(r){ return r.json(); })
+    .then(function(res){ safeCall(function(){
+      if(res.status){
+        exportEnabled = !!(res.data && res.data.export_enabled);
+        if(chk) chk.checked = exportEnabled;
+        applyExportUi();
+        if(out) out.textContent = exportEnabled ? t('已开启 CSV 导出') : t('已关闭 CSV 导出');
+        setTip(exportEnabled ? t('已开启 CSV 导出（管理员可在访客页 / 概览页导出）') : t('已关闭 CSV 导出'));
+      } else {
+        if(out) out.textContent = t('保存失败');
+        setTip(t('保存失败：')+(res.error||t('未知错误')), true);
+      }
+    }); })
+    .catch(function(e){ setTip(t('保存失败：')+e, true); });
+}
+function deleteVisitorData(){
+  var inp=document.getElementById('dsrVisitorId');
+  var vid = inp ? (inp.value||'').trim() : '';
+  var out=document.getElementById('dsrResult');
+  if(!vid){ setTip(t('请输入完整访客 ID'), true); return; }
+  if(!confirm(t('确定硬删除访客「{n}」在全部站点的所有事件与屏蔽记录？此操作不可恢复。', vid))){ return; }
+  fetch(apiUrl('/api/admin/delete-visitor'),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({visitor: vid})})
+    .then(function(r){ return r.json(); })
+    .then(function(res){ safeCall(function(){
+      if(res.status){
+        var m = t('已删除 {n} 条事件、{m} 条屏蔽记录', {n: res.deleted_events||0, m: res.deleted_blocked||0});
+        if(out) out.textContent = m;
+        setTip(m);
+        if(inp) inp.value='';
+        if(typeof loadData==='function') loadData();
+      } else {
+        if(out) out.textContent = t('删除失败');
+        setTip(t('删除失败：')+(res.error||t('未知错误')), true);
+      }
+    }); })
+    .catch(function(e){ setTip(t('删除失败：')+e, true); });
+}
+function exportCsv(type){
+  if(!currentSite){ setTip(t('请先选择站点'), true); return; }
+  var url = '/api/export?type='+encodeURIComponent(type)+'&site='+encodeURIComponent(currentSite)+getRangeParams();
+  if(type==='visitors'){ url += getSourceParams()+getInquiryParams(); }
+  fetch(apiUrl(url))
+    .then(function(r){
+      var ct = (r.headers.get('Content-Type')||'').toLowerCase();
+      if(!r.ok || ct.indexOf('text/csv')===-1){
+        return r.json().catch(function(){ return {status:false, error:t('导出失败')}; }).then(function(j){
+          throw new Error((j && (j.error||j.msg)) || t('导出失败'));
+        });
+      }
+      var cd = r.headers.get('Content-Disposition')||'';
+      var mm = cd.match(/filename="([^"]+)"/);
+      var name = mm ? mm[1] : ('site_analytics_'+type+'.csv');
+      return r.blob().then(function(b){ return {blob:b, name:name}; });
+    })
+    .then(function(res){
+      var a=document.createElement('a');
+      var obj=URL.createObjectURL(res.blob);
+      a.href=obj; a.download=res.name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(obj); if(a.parentNode) a.parentNode.removeChild(a); }, 1000);
+      setTip(t('已导出 {n}', res.name));
+    })
+    .catch(function(e){ setTip(t('导出失败：')+(e.message||e), true); });
 }
 function saveLeadPatterns(){
   var lp=document.getElementById('leadPatterns');
@@ -1724,7 +1835,7 @@ function buildEmbedCode(siteKey){
   var base = location.origin + BASE;
   var code = '<script>\n(function(){\n'
     + '  var s=document.createElement("script");\n'
-    + '  s.src="'+base+'/tracker.js";\n'
+    + '  s.src="'+base+'/tracker.js'+(SA_VER?('?v='+encodeURIComponent(SA_VER)):'')+'";\n'
     + '  s.defer=true;\n'
     + '  s.setAttribute("data-endpoint","'+base+'/api/event");\n';
   if(siteKey) code += '  s.setAttribute("data-id","'+siteKey+'");\n';
@@ -1983,6 +2094,7 @@ function changeMyPwd(){
         for(var k=0;k<ads.length;k++) ads[k].style.display='none';
       }
       loadSites();
+      loadExportSetting();
     })
     .catch(function(){ location.href='/login'; });
 })();

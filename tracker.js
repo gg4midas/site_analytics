@@ -25,6 +25,9 @@
 (function () {
   'use strict';
 
+  // 幂等：同一页面重复嵌入/重复加载只执行一次（__ssa 在脚本末尾赋值，完成后即拦截后续副本）
+  if (window.__ssa) return;
+
   // 查找自身脚本标签
   function selfTag() {
     if (document.currentScript) return document.currentScript;
@@ -124,7 +127,6 @@
 
   var visitor = getVisitor();
   var session = getSession();
-  var startTime = Date.now();
 
   function send(ev) {
     ev.site = SITE;
@@ -132,33 +134,44 @@
     ev.session = session;
     ev.ts = Date.now();
     ev.ua = navigator.userAgent;
-    ev.lang = navigator.language || '';
-    ev.screen = (window.screen ? (window.screen.width + 'x' + window.screen.height) : '');
+    // v1.9.7 最小化：不再上报 lang / screen（服务端同样丢弃；旧嵌入多传的也会被忽略）
     if (SITE_ID) { ev.id = SITE_ID; ev.key = SITE_ID; }
     var body;
     try { body = JSON.stringify(ev); } catch (e) { return; }
     if (DEBUG) console.log('[tracker] send ->', ENDPOINT, ev);
-    // 优先 fetch(keepalive)：页面加载初期 sendBeacon 在部分浏览器/隐私扩展下不稳定会丢首屏 pageview
-    if (window.fetch) {
-      try {
-        var pr = fetch(ENDPOINT, { method: 'POST', body: body, headers: { 'Content-Type': 'application/json' }, keepalive: true });
-        if (DEBUG && pr && pr.then) {
-          pr.then(function (r) { console.log('[tracker] POST status', r.status); })
-            .catch(function (e) { console.warn('[tracker] fetch failed, fallback', e); beaconFallback(body, ev); });
+    postFetch(body, ev, false);
+  }
+
+  // 优先 fetch(keepalive)：页面加载初期 sendBeacon 在部分浏览器/隐私扩展下不稳定会丢首屏 pageview
+  function postFetch(body, ev, retried) {
+    if (!window.fetch) { beaconFallback(body, ev); return; }
+    try {
+      var pr = fetch(ENDPOINT, { method: 'POST', body: body,
+                                 headers: { 'Content-Type': 'application/json' }, keepalive: true });
+      if (!pr || !pr.then) { beaconFallback(body, ev); return; }
+      pr.then(function (r) {
+        if (DEBUG) console.log('[tracker] POST status', r.status);
+        if (r && r.status >= 500) throw new Error('server ' + r.status);
+      }).catch(function (e) {
+        // 生产模式也走兜底（原实现把 catch 包在 DEBUG 里，线上失败会静默丢事件）
+        if (DEBUG) console.warn('[tracker] fetch failed', e);
+        var queued = beaconFallback(body, ev);
+        // sendBeacon 也未能排队且页面仍可见时，退避 1.2s 重试一次 fetch
+        if (!queued && !retried && document.visibilityState === 'visible') {
+          setTimeout(function () { postFetch(body, ev, true); }, 1200);
         }
-        return;
-      } catch (e) { /* fallthrough */ }
-    }
-    beaconFallback(body, ev);
+      });
+    } catch (e) { beaconFallback(body, ev); }
   }
 
   function beaconFallback(body, ev) {
-    // sendBeacon 兜底（卸载时仍可靠）
+    // sendBeacon 兜底（卸载时仍可靠）；返回 true 表示浏览器已接手排队
     if (navigator.sendBeacon) {
       try {
-        navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'application/json' }));
-        if (DEBUG) console.log('[tracker] beacon sent');
-        return;
+        if (navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'application/json' }))) {
+          if (DEBUG) console.log('[tracker] beacon sent');
+          return true;
+        }
       } catch (e) { /* fallthrough */ }
     }
     // Image GET 兜底（字段以 query 传递）
@@ -171,43 +184,67 @@
       img.onerror = function () { if (DEBUG) console.warn('[tracker] image beacon failed'); };
       img.src = ENDPOINT + '?' + qs.join('&');
     } catch (e) { /* ignore */ }
+    return false;
   }
 
+  // ---- 页面视图与停留时长（v1.9.7）----
+  // 每次 pageview（含 SPA / hash 路由变更）重置视图起点；每个视图最多上报一条 pagehide，
+  // 避免 visibilitychange + pagehide 双发造成重复行（服务端另有 (session,path) MAX 去重兜底）。
+  function curPath() { return location.pathname + location.search + (location.hash || ''); }
+  var viewStart = Date.now();
+  var viewPath = curPath();
+  var viewSent = false;
+  var viewCounted = false;   // 首个 pageview 是否已发
 
-  function pageview() {
-    send({ type: 'pageview', path: location.pathname + location.search, ref: document.referrer || '' });
+  function flushDuration() {
+    if (viewSent) return;
+    viewSent = true;
+    var dur = Date.now() - viewStart;
+    if (dur < 0) dur = 0;
+    send({ type: 'pagehide', path: viewPath, duration: dur });
+  }
+
+  function pageview(isSpa) {
+    var p = curPath();
+    // SPA 路由未变（如 replaceState 规范同一 URL）不重复计 PV
+    if (isSpa && viewCounted && p === viewPath) return;
+    if (viewCounted && p !== viewPath) flushDuration();   // 切路由前补上一视图停留时长
+    viewPath = p;
+    viewStart = Date.now();
+    viewSent = false;
+    viewCounted = true;
+    send({ type: 'pageview', path: p, ref: document.referrer || '' });
   }
 
   // 首屏上报
   if (document.readyState === 'complete' || document.readyState === 'interactive') {
-    setTimeout(pageview, 0);
+    setTimeout(function () { pageview(false); }, 0);
   } else {
-    window.addEventListener('DOMContentLoaded', function () { pageview(); });
+    window.addEventListener('DOMContentLoaded', function () { pageview(false); });
   }
 
-  // 停留时长上报
-  function reportDuration() {
-    var dur = Date.now() - startTime;
-    if (dur < 0) dur = 0;
-    send({ type: 'pagehide', path: location.pathname + location.search, duration: dur });
-  }
-  window.addEventListener('pagehide', reportDuration);
+  window.addEventListener('pagehide', flushDuration);
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') reportDuration();
+    if (document.visibilityState === 'hidden') flushDuration();
+  });
+  // bfcache 恢复：重新开始计时，允许恢复后再报一次停留
+  window.addEventListener('pageshow', function (e) {
+    if (e && e.persisted) { viewStart = Date.now(); viewSent = false; }
   });
 
-  // SPA 路由变更（history.pushState / replaceState / popstate）
+  // SPA 路由变更（history.pushState / replaceState / popstate / hashchange）
   function hook(h) {
     var orig = history[h];
     if (!orig) return;
     history[h] = function () {
       var r = orig.apply(this, arguments);
-      setTimeout(pageview, 0);
+      setTimeout(function () { pageview(true); }, 0);
       return r;
     };
   }
   hook('pushState'); hook('replaceState');
-  window.addEventListener('popstate', function () { setTimeout(pageview, 0); });
+  window.addEventListener('popstate', function () { setTimeout(function () { pageview(true); }, 0); });
+  window.addEventListener('hashchange', function () { setTimeout(function () { pageview(true); }, 0); });
 
   // ---- 页面性能（对齐 PageSpeed Insights 指标：FCP / LCP / TTFB / CLS / Speed Index） ----
   function collectPerf() {

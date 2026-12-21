@@ -171,7 +171,27 @@ var I18N_EN = {
 '时区偏移应在 -12 ~ +14 之间':'Timezone offset must be between -12 and +14',
 '生成失败：':'Generation failed: ',
 '确定重新生成「{n}」的部署令牌？\n生成后须用新代码重新嵌入该站点，旧令牌立即失效。':'Regenerate the deploy token for "{n}"?\nAfter regeneration you must re-embed the new snippet; the old token is immediately invalidated.',
-'性能数据来自真实访客浏览器测量（RUM）；指标（对齐 PageSpeed Insights 字段数据）：FCP 首次内容绘制、LCP 最大内容绘制、TTFB 首字节时间、CLS 累计布局偏移、Speed Index 速度指数，单位均为秒（CLS 无量纲）。顶部汇总卡采用 75 分位（p75，与 PSI 一致），比均值更抗极端值；下方表格按页面展示均值。颜色阈值：绿=良好 / 黄=需改进 / 红=差。Speed Index 为浏览器端按视觉完成度估算值（非 Lighthouse 逐帧计算），仅供趋势参考。聚合时已过滤大于 60 秒的异常值及大于 2 的 CLS。TTFB 不含建连/TLS/重定向（系统性偏小）。自动刷新 60 秒一次，展开访客详情/打开弹窗时自动暂停，可点右上角「刷新」手动刷新。':'Perf data is measured by real visitor browsers (RUM). Metrics (aligned with PageSpeed Insights field data): FCP First Contentful Paint, LCP Largest Contentful Paint, TTFB Time To First Byte, CLS Cumulative Layout Shift, Speed Index — all in seconds (CLS dimensionless). Top cards use the 75th percentile (p75, consistent with PSI), more robust to outliers than the mean; the table shows per-page means. Color thresholds: green=good / yellow=needs improvement / red=poor. Speed Index is a browser-estimated visual-completeness value (not Lighthouse frame-by-frame), for trend reference only. Aggregation filters outliers > 60s and CLS > 2. TTFB excludes connection/TLS/redirect (systematically low). Auto-refresh every 60s; pauses when expanding visitor details or opening a modal; click "Refresh" (top-right) to refresh manually.'
+'性能数据来自真实访客浏览器测量（RUM）；指标（对齐 PageSpeed Insights 字段数据）：FCP 首次内容绘制、LCP 最大内容绘制、TTFB 首字节时间、CLS 累计布局偏移、Speed Index 速度指数，单位均为秒（CLS 无量纲）。顶部汇总卡采用 75 分位（p75，与 PSI 一致），比均值更抗极端值；下方表格按页面展示均值。颜色阈值：绿=良好 / 黄=需改进 / 红=差。Speed Index 为浏览器端按视觉完成度估算值（非 Lighthouse 逐帧计算），仅供趋势参考。聚合时已过滤大于 60 秒的异常值及大于 2 的 CLS。TTFB 不含建连/TLS/重定向（系统性偏小）。自动刷新 60 秒一次，展开访客详情/打开弹窗时自动暂停，可点右上角「刷新」手动刷新。':'Perf data is measured by real visitor browsers (RUM). Metrics (aligned with PageSpeed Insights field data): FCP First Contentful Paint, LCP Largest Contentful Paint, TTFB Time To First Byte, CLS Cumulative Layout Shift, Speed Index — all in seconds (CLS dimensionless). Top cards use the 75th percentile (p75, consistent with PSI), more robust to outliers than the mean; the table shows per-page means. Color thresholds: green=good / yellow=needs improvement / red=poor. Speed Index is a browser-estimated visual-completeness value (not Lighthouse frame-by-frame), for trend reference only. Aggregation filters outliers > 60s and CLS > 2. TTFB excludes connection/TLS/redirect (systematically low). Auto-refresh every 60s; pauses when expanding visitor details or opening a modal; click "Refresh" (top-right) to refresh manually.',
+'导出 CSV':'Export CSV',
+'导出日汇总 CSV':'Export daily summary CSV',
+'⑥ 数据合规（按需开启）':'⑥ Data compliance (opt-in)',
+'CSV 导出默认关闭；开启后管理员可在访客页 / 概览页导出当前站点与区间的 CSV（数据合规按需开启）。':'CSV export is off by default; once enabled, admins can export the current site and range from the Visitors / Overview tabs.',
+'启用 CSV 导出':'Enable CSV export',
+'数据主体请求（DSR）：按访客 ID 硬删除该访客在全部站点的原始事件与屏蔽记录（不可恢复；建议先备份 data/events.db）。':'Data subject request (DSR): hard-delete this visitor\'s raw events and block record across all sites (irreversible; back up data/events.db first).',
+'完整访客 ID':'Full visitor ID',
+'删除该访客数据':'Delete visitor data',
+'已开启 CSV 导出':'CSV export enabled',
+'已关闭 CSV 导出':'CSV export disabled',
+'已开启 CSV 导出（管理员可在访客页 / 概览页导出）':'CSV export enabled (admins can export from Visitors / Overview)',
+'请输入完整访客 ID':'Enter the full visitor ID',
+'确定硬删除访客「{n}」在全部站点的所有事件与屏蔽记录？此操作不可恢复。':'Hard-delete all events and the block record for visitor "{n}" across all sites? This cannot be undone.',
+'已删除 {n} 条事件、{m} 条屏蔽记录':'Deleted {n} events and {m} block records',
+'删除失败':'Delete failed',
+'删除失败：':'Delete failed: ',
+'请先选择站点':'Select a site first',
+'导出失败':'Export failed',
+'已导出 {n}':'Exported {n}',
+'导出失败：':'Export failed: '
 };
 /* 窄屏短标签（v1.8 顶栏）：时间范围下拉在 ≤760px 时用短文案，保证主控与工具条同排不换行 */
 var I18N_SHORT_ZH = {'今天':'今天','昨天':'昨天','过去2天':'2天','过去7天':'7天','过去14天':'14天',

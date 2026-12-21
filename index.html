@@ -107,6 +107,9 @@
         </button>
         <div class="blocked-note-detail" id="blockedNoteDetail" style="display:none"></div>
       </div>
+      <div id="exportDailyWrap" style="display:none;margin-top:8px">
+        <button class="mini" id="btnExportDaily" data-act="export-daily" data-i18n="导出日汇总 CSV">导出日汇总 CSV</button>
+      </div>
     </div>
     <div class="section grid2">
       <div class="card">
@@ -170,6 +173,7 @@
         <span id="suspectChip" class="filter-chip" style="display:none;background:rgba(224,96,58,.12);border-color:rgba(224,96,58,.4);color:#e0603a"></span>
         <span id="filterChip" class="filter-chip" style="display:none"></span>
         <span id="inquiryChip" class="inquiry-chip" style="display:none"></span>
+        <button class="mini" id="btnExportVisitors" data-act="export-visitors" style="display:none" data-i18n="导出 CSV">导出 CSV</button>
       </div>
       <div id="visitorList"></div>
     </div>
@@ -330,6 +334,24 @@
           <span style="color:var(--muted);font-size:12px" data-i18n="时区偏移（小时，相对 UTC，可带小数，范围 -12 ~ +14）">时区偏移（小时，相对 UTC，可带小数，范围 -12 ~ +14）</span>
           <button class="mini adm" data-act="save-tz" data-i18n="保存设置">保存设置</button>
           <span id="tzResult" style="color:var(--muted);font-size:12px"></span>
+        </div>
+      </div>
+      <div class="retention-box">
+        <div class="dc-title" data-i18n="⑥ 数据合规（按需开启）">⑥ 数据合规（按需开启）</div>
+        <div class="dc-note" data-i18n="CSV 导出默认关闭；开启后管理员可在访客页 / 概览页导出当前站点与区间的 CSV（数据合规按需开启）。">CSV 导出默认关闭；开启后管理员可在访客页 / 概览页导出当前站点与区间的 CSV（数据合规按需开启）。</div>
+        <div class="retention-row">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
+            <input type="checkbox" id="exportEnabledChk" style="width:auto">
+            <span data-i18n="启用 CSV 导出">启用 CSV 导出</span>
+          </label>
+          <button class="mini adm" data-act="save-export" data-i18n="保存设置">保存设置</button>
+          <span id="exportResult" style="color:var(--muted);font-size:12px"></span>
+        </div>
+        <div class="dc-note" style="margin-top:10px" data-i18n="数据主体请求（DSR）：按访客 ID 硬删除该访客在全部站点的原始事件与屏蔽记录（不可恢复；建议先备份 data/events.db）。">数据主体请求（DSR）：按访客 ID 硬删除该访客在全部站点的原始事件与屏蔽记录（不可恢复；建议先备份 data/events.db）。</div>
+        <div class="retention-row">
+          <input id="dsrVisitorId" type="text" placeholder="完整访客 ID" data-i18n-attr="placeholder:完整访客 ID">
+          <button class="mini danger adm" data-act="delete-visitor" data-i18n="删除该访客数据">删除该访客数据</button>
+          <span id="dsrResult" style="color:var(--muted);font-size:12px"></span>
         </div>
       </div>
       <div class="retention-box">

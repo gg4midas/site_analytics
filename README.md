@@ -22,7 +22,7 @@
 ## 特性
 
 - **真实访客指标**：PV、独立访客（UV）、会话数、跳出率、平均停留时长、人均页面数。
-- **维度分析**：热门页面、来路域名（referrer）、设备分布、浏览器分布、操作系统分布、屏幕分辨率。
+- **维度分析**：热门页面、来路域名（referrer）、设备分布、浏览器分布、操作系统分布。
 - **实时监控**：最近访客流，面板每 5 秒轮询刷新。
 - **访客地域（可选）**：国家 / 地区分布 + 城市 TOP，带国旗；另可识别运营商（ASN）。
 - **时间范围**：近 1 天 / 近 7 天 / 近 30 天，按天聚合。
@@ -667,14 +667,16 @@ sa-console rollback <tag>          # 例如 sa-console rollback v1.2.0
 | `GET  /api/visitors?site=&days=&source=&refdomain=&inquiry=` | 登录 | 访客明细（含可疑 / 询盘计数，可按来源、引荐域、询盘筛选） |
 | `GET  /api/months?site=` | 登录 | 该站点有数据的月份列表（面板按月切换） |
 | `GET  /api/site` | 登录 | 手动注册的站点及备注（含每站点部署令牌） |
-| `GET  /api/admin/settings` | 登录 | 读取保留期 / 时区 / 潜在访客规则 |
+| `GET  /api/export?site=&range=&type=visitors\|daily` | 管理员 + 已开启导出开关 | **CSV 导出（默认关闭，按需开启）**：`visitors` 访客明细 / `daily` 按日汇总；UTF-8 BOM、防公式注入 |
+| `GET  /api/admin/settings` | 登录 | 读取保留期 / 时区 / 潜在访客规则 / CSV 导出开关 |
 | `GET  /api/admin/blocked` | 登录 | 已屏蔽访客列表 |
 | `POST /api/user/password` | 登录 | 本人修改密码 `{"old","new"}`（需验证原密码） |
 | `POST /api/site` | 管理员 | 添加站点 `{"site","label"}`，自动生成独立部署令牌 |
 | `POST /api/site/key` | 管理员 | 重新生成某站点的部署令牌 `{"site"}` |
 | `POST /api/site/reorder` | 管理员 | 保存站点排序 `{"order":[...]}` |
-| `POST /api/admin/settings` | 管理员 | 保存保留期 / 时区 / 潜在访客规则 / 立即清理 |
+| `POST /api/admin/settings` | 管理员 | 保存保留期 / 时区 / 潜在访客规则 / CSV 导出开关（`export_enabled`）/ 立即清理 |
 | `POST /api/admin/block` | 管理员 | 软屏蔽访客（保留原始数据，统计排除，可恢复） |
+| `POST /api/admin/delete-visitor` | 管理员 | DSR 按访客硬删除 `{"visitor"}`：删除该访客在全部站点的事件与屏蔽记录（不可恢复） |
 | `POST /api/admin/unblock` | 管理员 | 解除软屏蔽 |
 | `DELETE /api/site?site=` | 管理员 | 删除站点（含其全部数据） |
 | `GET/POST /api/admin/users` | 管理员 | 用户列表 / 创建用户（可指定角色） |
@@ -734,14 +736,15 @@ sa-console rollback <tag>          # 例如 sa-console rollback v1.2.0
 
 | 类别 | 采集 / 存储 | 说明 |
 |---|---|---|
-| 页面行为 | 路径（服务端剥离查询串）、来路 URL（原文，最长 300 字）、停留时长、事件类型 | 由第一方 `tracker.js` 上报 |
+| 页面行为 | 路径（服务端剥离查询串）、来路 URL（**仅保留 scheme://host/path，剥离 query 与 fragment**）、停留时长、事件类型 | 由第一方 `tracker.js` 上报 |
 | 访客标识 | 第一方 Cookie `ssa_visitor`（1 年，跨同主域子域共享）、`ssa_session`（30 分钟滑动） | 随机生成；关闭 Cookie 时退化为 localStorage / 每页新 ID |
-| 环境 | User-Agent（原文最长 500 字，并解析出设备/浏览器/OS）、界面语言、屏幕分辨率、可选 CWV 性能指标 | 用于设备/性能维度统计 |
+| 环境 | User-Agent 仅在内存中用于过滤爬虫并解析设备/浏览器/OS（**原文不落库**）、可选 CWV 性能指标；**不采集界面语言 / 屏幕分辨率** | 用于设备/性能维度统计 |
 | 网络 | IP **不入库**：仅在内存中解析国家/城市与运营商（本地 MaxMind 库，不上传第三方），随即丢弃 | 应用数据库无 IP 列 |
 | 不采集 | 表单内容、精确 GPS、姓名/邮箱等直接身份信息 | — |
 
 - **合规开关**：默认尊重 Do Not Track / Global Privacy Control；`data-require-consent="true"` 可实现「同意前不上报」；`window.ssaOptOut()` 提供访客退出；HTTPS 下统计 Cookie 自动带 `Secure`。
-- **保留与删除**：事件与屏蔽记录按保留期自动清理（默认 720 天，可设 **7–3650** 天）；日志仅记录哈希后的访客标识前 8 位；删除站点会清空该站点全部事件。按访客删除 / 数据导出方法见 PRIVACY.md。
+- **保留与删除**：事件与屏蔽记录按保留期自动清理（默认 720 天，可设 **7–3650** 天）；日志仅记录哈希后的访客标识前 8 位；删除站点会清空该站点全部事件；**数据合规 → 按访客删除数据**（管理员，DSR）可硬删除某访客全部事件与屏蔽记录。
+- **CSV 导出（默认关闭，按需开启）**：管理员在「站点管理 → ⑥ 数据合规」勾选并保存后，访客页 / 概览页出现导出按钮（`/api/export`，支持 `type=visitors|daily`）；关闭时接口返回 403。导出文件带 UTF-8 BOM，并对 `= + - @` 开头单元格做防公式注入处理。
 - **反向代理日志**：应用不写访问日志，但 Nginx 等反代会记录 IP + URI；对隐私敏感请在统计域名 vhost 关闭 `access_log`（PRIVACY.md 给出现成片段）。
 - **第三方**：不向任何第三方发送数据；GeoIP、ECharts、地图数据全部本地文件；自托管场景无跨境传输。
 

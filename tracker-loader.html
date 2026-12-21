@@ -14,8 +14,12 @@
 <script>
 (function () {
   var s = document.createElement('script');
+  // 版本化（推荐）：在 tracker.js 后加 ?v=版本号（如 tracker.js?v=1.9.7），升级即失效旧缓存；
+  // 不加时服务端 ETag 含版本号、缓存 10 分钟，最晚 10 分钟生效。
   s.src = 'https://你的分析域名/tracker.js';
   s.defer = true;
+  // 隐私：默认尊重 Do Not Track / Global Privacy Control；需「同意后才统计」可加 data-require-consent="true"（详见 PRIVACY.md）
+  // s.setAttribute('data-require-consent', 'true');
   // 多语言 / WPML：省略下一行，tracker 自动按 location.hostname 区分各语言域名
   // s.setAttribute('data-site', 'example.com');
   // 显式上报端点：即使 tracker.js 万一被本地化也不会算错地址

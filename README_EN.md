@@ -20,7 +20,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 ## Features
 
 - **Real-visitor metrics**: PV, unique visitors (UV), sessions, bounce rate, average time on site, pages per visitor.
-- **Dimension analysis**: Top pages, referrer domains, device distribution, browser distribution, OS distribution, screen resolution.
+- **Dimension analysis**: Top pages, referrer domains, device distribution, browser distribution, OS distribution.
 - **Real-time monitoring**: Recent visitor flow, dashboard polls and refreshes every 5 seconds.
 - **Visitor geography (optional)**: Country / region distribution + city TOP, with flags; can also identify ISP/operator (ASN).
 - **Time ranges**: Last 1 day / 7 days / 30 days, aggregated by day.
@@ -652,14 +652,16 @@ Geographic distribution depends on the MaxMind GeoLite2 database and is **disabl
 | `GET  /api/visitors?site=&days=&source=&refdomain=&inquiry=` | login | Visitor details (with suspect / inquiry counts; filterable by source, referrer domain, inquiry) |
 | `GET  /api/months?site=` | login | List of months with data for the site (dashboard month switch) |
 | `GET  /api/site` | login | Manually registered sites, labels, and per-site deploy tokens |
-| `GET  /api/admin/settings` | login | Read retention / timezone / lead-pattern settings |
+| `GET  /api/export?site=&range=&type=visitors\|daily` | admin + export switch on | **CSV export (off by default, opt-in)**: `visitors` detail / `daily` summary; UTF-8 BOM, formula-injection guarded |
+| `GET  /api/admin/settings` | login | Read retention / timezone / lead patterns / CSV export switch |
 | `GET  /api/admin/blocked` | login | Blocked-visitors list |
 | `POST /api/user/password` | login | Change your own password `{"old","new"}` (requires the current password) |
 | `POST /api/site` | admin | Add site `{"site","label"}`; auto-generates a unique per-site deploy token |
 | `POST /api/site/key` | admin | Regenerate the deploy token for a site `{"site"}` |
 | `POST /api/site/reorder` | admin | Save site order `{"order":[...]}` |
-| `POST /api/admin/settings` | admin | Save retention / timezone / lead patterns / cleanup-now |
+| `POST /api/admin/settings` | admin | Save retention / timezone / lead patterns / CSV export switch (`export_enabled`) / cleanup-now |
 | `POST /api/admin/block` | admin | Soft-block a visitor (raw events kept, excluded from stats, recoverable) |
+| `POST /api/admin/delete-visitor` | admin | DSR hard-delete `{"visitor"}`: remove all events and the block record of this visitor across all sites (irreversible) |
 | `POST /api/admin/unblock` | admin | Remove the soft block |
 | `DELETE /api/site?site=` | admin | Remove site registration (and its events) |
 | `GET/POST /api/admin/users` | admin | List users / create a user (role optional) |
@@ -719,14 +721,15 @@ See [PRIVACY.md](PRIVACY.md) for the full data inventory and an operator checkli
 
 | Category | Collected / stored | Notes |
 |---|---|---|
-| Page behavior | Path (query string stripped server-side), referrer URL (raw, max 300 chars), dwell duration, event type | Reported by first-party `tracker.js` |
+| Page behavior | Path (query string stripped server-side), referrer URL (**scheme://host/path only, query and fragment stripped**), dwell duration, event type | Reported by first-party `tracker.js` |
 | Visitor identity | First-party cookies `ssa_visitor` (1 year, shared across subdomains of the same root) and `ssa_session` (30-minute sliding) | Randomly generated; falls back to localStorage / per-page ID when cookies are blocked |
-| Environment | User-Agent (raw, max 500 chars, also parsed into device/browser/OS), UI language, screen resolution, optional CWV metrics | Used for device and performance dimensions |
+| Environment | User-Agent is used in memory only to filter bots and parse device/browser/OS (**raw UA is never stored**); optional CWV metrics; **UI language and screen resolution are no longer collected** | Used for device and performance dimensions |
 | Network | IP is **never stored**: resolved in memory to country/city and ISP (local MaxMind DB, no upload) and discarded | No IP column in the application database |
 | Never collected | Form contents, precise GPS, names/emails or other direct identifiers | — |
 
 - **Compliance switches**: DNT / Global Privacy Control respected by default; `data-require-consent="true"` gives "no reporting before consent"; `window.ssaOptOut()` lets a visitor opt out; tracking cookies get `Secure` under HTTPS.
-- **Retention & deletion**: events and blocked-visitor records are purged per retention period (default 720 days, configurable **7–3650**); logs only keep an 8-char hash of visitor IDs; deleting a site removes all its events. See PRIVACY.md for per-visitor deletion / export.
+- **Retention & deletion**: events and blocked-visitor records are purged per retention period (default 720 days, configurable **7–3650**); logs only keep an 8-char hash of visitor IDs; deleting a site removes all its events; **Data compliance → Delete visitor data** (admin, DSR) hard-deletes all events and the block record of one visitor.
+- **CSV export (off by default, opt-in)**: after an admin ticks and saves “⑥ Data compliance” in Site management, export buttons appear on the Visitors / Overview tabs (`/api/export`, `type=visitors|daily`); the API returns 403 while the switch is off. Files carry a UTF-8 BOM and guard formula injection for cells starting with `= + - @`.
 - **Reverse-proxy logs**: the app writes no access log, but Nginx etc. still log IP + URI; disable `access_log` on the analytics vhost if that matters (PRIVACY.md has a ready-to-use snippet).
 - **Third parties**: nothing is sent anywhere; GeoIP, ECharts and the world map are all local; no cross-border transfer in self-hosted setups.
 

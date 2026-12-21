@@ -1,6 +1,6 @@
 # 隐私与数据处理说明（Privacy & Data Processing）
 
-适用版本：v1.9.6 起 ｜ 适用对象：部署本工具的站点运营者（自托管），以及被统计网站的访客。
+适用版本：v1.9.7 起 ｜ 适用对象：部署本工具的站点运营者（自托管），以及被统计网站的访客。
 
 本工具是**自托管**软件：数据保存在运营者自己的服务器（SQLite 文件）里，本项目不运营任何云端服务、**不向第三方发送任何数据**。
 
@@ -10,14 +10,16 @@
 
 | 类别 | 字段（服务端落库） | 来源 / 说明 |
 |---|---|---|
-| 页面行为 | `site`、`path`（服务端剥离 `?查询串`/`#片段`，最长 300 字）、`ref`（Referrer 原文，最长 300 字）、`type`（pageview / pagehide / perf）、`duration`（秒，单页 ≤1800）、`ts` | 第一方 `tracker.js` 上报 |
+| 页面行为 | `site`、`path`（服务端剥离 `?查询串`/`#片段`，最长 300 字）、`ref`（**仅保留 scheme://host/path**，剥离 query 与 fragment，最长 300 字）、`type`（pageview / pagehide / perf）、`duration`（秒，单页 ≤1800）、`ts` | 第一方 `tracker.js` 上报 |
 | 访客标识 | `visitor`、`session`（随机 ID，字符集 `[A-Za-z0-9._~-]`） | 第一方 Cookie：`ssa_visitor`（1 年）、`ssa_session`（30 分钟滑动） |
-| 环境 | `ua`（User-Agent 原文 ≤500 字）、`device` / `browser` / `os`（服务端解析）、`lang`、`screen`（如 1920x1080） | 用于设备/浏览器/操作系统分布 |
+| 环境 | `device` / `browser` / `os`（服务端解析）；`ua` 原文**不再入库**（仅在内存中用于爬虫过滤与解析）；**不采集 `lang`、`screen`** | 用于设备/浏览器/操作系统分布 |
 | 性能（可选） | `meta` JSON：FCP / LCP / TTFB / CLS / Speed Index（估算） | Core Web Vitals 趋势 |
 | 网络 | **不存 IP**。IP 仅在内存中用于解析：`country_code`、`country_name`、`city`、`isp`、`asn` | 本地 MaxMind GeoLite2（City / ASN）库，**无任何外部请求**；解析后即丢弃 |
 | 不采集 | 表单内容、精确 GPS、姓名 / 邮箱 / 电话等直接身份信息 | — |
 
-> 说明：`visitor` 是随机生成的假名标识符（不与账号、邮箱等绑定），但配合 1 年有效期 + UA + 城市等，在法域上可能仍属「个人信息 / 个人数据」——请按假名化个人信息对待。
+> 说明：`visitor` 是随机生成的假名标识符（不与账号、邮箱等绑定），但配合 1 年有效期 + 城市/运营商等，在法域上可能仍属「个人信息 / 个人数据」——请按假名化个人信息对待。
+
+> 历史数据：v1.9.7 起启动时会对旧数据做一次最小化清洗（清空 `ua` / `lang` / `screen`，剥离 `ref` 的 query 与 fragment）；此前的数据库备份/归档里仍可能保留旧值，请按保留期一并清理。
 
 ## 2. Cookie / 本地存储
 
@@ -29,7 +31,7 @@
 | `sid` | 第一方 Cookie（仅后台登录） | 看板登录会话 | 7 天 | `HttpOnly; SameSite=Lax`；HTTPS 下 `Secure` |
 
 - 浏览器禁用 Cookie 时，tracker 回退为 `localStorage` / 每页新 ID（UV 会偏高），不会阻断页面。
-- 屏幕分辨率 / 语言等由浏览器 `navigator` / `screen` 读取，不涉及设备权限。
+- v1.9.7 起**不再读取**屏幕分辨率与界面语言，也不读取任何设备权限（摄像头/定位等）。
 
 ## 3. 访客的隐私信号与退出
 
@@ -90,18 +92,18 @@ CMP 接入示意（接受后再放行）：
   ```
 
 - **删除站点**：面板「站点管理 → 删除」会清空该站点的全部事件（不可恢复，先备份 `data/events.db`）。
-- **按访客删除（数据主体请求 / DSR）**：在服务器上先备份数据库，再执行（示例）：
+- **按访客删除（数据主体请求 / DSR）**：
+  - 面板入口：站点管理 →「⑥ 数据合规」→ 输入完整访客 ID →「删除该访客数据」（管理员、需二次确认）。对应接口 `POST /api/admin/delete-visitor {"visitor":"..."}`，会**硬删除该访客在全部站点的 `events` 与 `blocked_visitors` 记录**（不可恢复，统计缓存随即失效）。
+  - 操作前建议先备份数据库（WAL 模式下用 `sqlite3 ... ".backup ..."`，或直接备份整个 `data/`）。
+  - 手工兜底（面板不可用时）：
 
-  ```bash
-  # 备份（WAL 模式下先做一次 checkpoint 或用 sqlite3 在线备份）
-  sqlite3 /opt/site_analytics/data/events.db ".backup '/opt/site_analytics/data/events.db.bak_$(date +%F_%H%M%S)'"
-  # 查询该访客数据量（把 <VISITOR_ID> 换成面板里显示的完整访客 ID）
-  sqlite3 /opt/site_analytics/data/events.db "SELECT COUNT(*) FROM events WHERE visitor='<VISITOR_ID>';"
-  # 硬删除事件与屏蔽记录（不可恢复）
-  sqlite3 /opt/site_analytics/data/events.db "DELETE FROM events WHERE visitor='<VISITOR_ID>'; DELETE FROM blocked_visitors WHERE visitor='<VISITOR_ID>';"
-  ```
-  删除后统计缓存最多 90 秒后自动刷新（或设置里点一次任意保存/清理即可立即失效）。
-- **数据导出（可携带权）**：示例 `sqlite3 -header -csv ... "SELECT ts,type,site,path,ref,duration,device,browser,os,country_code,city,isp,asn FROM events WHERE visitor='<VISITOR_ID>';"`。
+    ```bash
+    sqlite3 /opt/site_analytics/data/events.db "DELETE FROM events WHERE visitor='<VISITOR_ID>'; DELETE FROM blocked_visitors WHERE visitor='<VISITOR_ID>';"
+    ```
+- **数据导出（可携带权 / CSV 导出）**：
+  - **默认关闭，按需开启**：管理员在「站点管理 → ⑥ 数据合规」勾选「启用 CSV 导出」并保存后，访客页出现「导出 CSV」（访客明细）、概览页出现「导出日汇总 CSV」；接口 `GET /api/export?site=&range=&type=visitors|daily`（管理员；开关关闭时返回 403）。
+  - 访客明细列：访客 ID、站点、首次/最近访问、PV、访问页数、停留秒、设备、浏览器、系统、国家/地区、城市、运营商、ASN、来路页、落地页、潜在目标访客、疑似异常。
+  - 文件为 UTF-8（带 BOM），对 `= + - @` 开头的单元格做防公式注入；按访客手工导出示例：`sqlite3 -header -csv ... "SELECT ts,type,site,path,ref,duration,device,browser,os,country_code,city,isp,asn FROM events WHERE visitor='<VISITOR_ID>';"`。
 
 ## 5. 第三方、跨境与安全
 
@@ -112,6 +114,7 @@ CMP 接入示意（接受后再放行）：
 ## 6. 运营者上线检查清单
 
 - [ ] 用 `sa-console` / 面板设置保留期（建议按业务需要取最小合理值，非必要不设 720 天）。
+- [ ] 需要报表时再在「数据合规」开启 CSV 导出（默认关闭）；不需要时保持关闭。
 - [ ] 统计域名的 Nginx vhost：`access_log off;`（或脱敏格式），并配置日志轮转。
 - [ ] 安装 `deploy/logrotate.d/site_analytics` 并确认 `data/*.log` 有轮转。
 - [ ] 面向 EU/UK 等需要同意的地区：给埋点加 `data-require-consent="true"` 并接入 CMP；或至少确认 DNT/GPC 默认尊重未被关闭。
@@ -120,7 +123,7 @@ CMP 接入示意（接受后再放行）：
 
 隐私政策披露样例（中文）：
 
-> 本站使用自托管的网站访问统计工具，用于了解页面访问量与内容效果。该工具会写入第一方 Cookie（`ssa_visitor`、`ssa_session`，用于区分访客与会话），并记录访问路径、来源页、停留时长、浏览器/设备信息、界面语言、屏幕分辨率与基于 IP 解析出的城市/运营商（不存储 IP 原文）。数据仅保存在本站服务器，不向第三方提供。你可通过[退出访问统计](#) 停止被统计。数据保留期 X 天，逾期自动删除。
+> 本站使用自托管的网站访问统计工具，用于了解页面访问量与内容效果。该工具会写入第一方 Cookie（`ssa_visitor`、`ssa_session`，用于区分访客与会话），并记录访问路径、来源页（仅域名与路径）、停留时长、浏览器/设备/操作系统信息与基于 IP 解析出的城市/运营商（不存储 IP 原文，也不采集界面语言与屏幕分辨率）。数据仅保存在本站服务器，不向第三方提供。你可通过[退出访问统计](#) 停止被统计。数据保留期 X 天，逾期自动删除。
 
 ---
 

@@ -55,6 +55,36 @@ _file_cache = {}       # path -> (mtime, size, data) 进程内静态资源字节
 _gzip_cache = {}       # v1.7.1: key=(path,size,mtime,ver) -> gzip 字节缓存（echarts.min.js 1MB 等大文件只压一次）
 GZIP_MIN_SIZE = 1024   # 小于 1KB 不压缩（压不动且有 CPU 开销）
 
+# 数据库连接兜底回收（v1.9.7）：异常路径上部分方法来不及 close（异常 traceback 与栈帧互引用，
+# 需等循环 GC 才释放），未提交事务会一直持有写锁 → 期间埋点写入撞 busy_timeout 被静默丢弃。
+# 按线程登记本线程开过的连接，请求/任务结束时统一关闭已打开连接（close 幂等，正常路径已关的无害）。
+_tls_db_conns = threading.local()
+
+
+def _track_db_conn(conn):
+    try:
+        lst = getattr(_tls_db_conns, 'items', None)
+        if lst is None:
+            lst = []
+            _tls_db_conns.items = lst
+        lst.append(conn)
+    except Exception:
+        pass
+
+
+def _close_tracked_db_conns():
+    lst = getattr(_tls_db_conns, 'items', None)
+    if not lst:
+        return
+    try:
+        for c in lst:
+            try:
+                c.close()
+            except Exception:
+                pass
+    finally:
+        _tls_db_conns.items = []
+
 # GeoIP 为可选能力：安装了 maxminddb 且提供 GeoLite2 mmdb 才启用，否则优雅降级
 try:
     import maxminddb
@@ -69,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.6"
+VERSION = "1.9.7"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -234,6 +264,47 @@ def _clean_path(p):
     if not p:
         return '/'
     return p[:300]
+
+
+def _clean_ref(ref):
+    """来源页最小化（合规）：只保留 scheme://host/path，剥离 query 与 fragment。
+
+    搜索词、邮箱、token、utm_* 等常出现在来源 URL 的 query 中；来源分类只需 host，
+    因此入库前统一剥离，避免把可能的个人信息长期保存。
+    """
+    r = (ref or '').strip()
+    if not r:
+        return ''
+    if len(r) > 2048:
+        r = r[:2048]
+    try:
+        u = urlparse(r)
+        if u.scheme in ('http', 'https') and u.netloc:
+            return ('%s://%s%s' % (u.scheme, u.netloc, u.path or ''))[:300]
+        # 非 http(s) 来源（javascript:、data: 等）直接丢弃
+        return ''
+    except Exception:
+        return r.split('?', 1)[0].split('#', 1)[0][:300]
+
+
+def _csv_cell(v):
+    """CSV 单元格：防公式注入（= + - @ 开头加 '）、去换行、按需双引号包裹。"""
+    s = '' if v is None else str(v)
+    s = s.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ')
+    if s and s[0] in ('=', '+', '-', '@'):
+        s = "'" + s
+    if ',' in s or '"' in s:
+        s = '"' + s.replace('"', '""') + '"'
+    return s
+
+
+def _csv_text(header, rows):
+    """生成 CSV 文本（不含 BOM；调用方发送时补 \\ufeff 以便 Excel 识别 UTF-8 中文）。"""
+    lines = [_csv_cell(h) for h in header]
+    out = [','.join(lines)]
+    for r in rows:
+        out.append(','.join(_csv_cell(c) for c in r))
+    return '\r\n'.join(out) + '\r\n'
 
 
 # 统计时按路径聚合前，先剥离查询串 / 片段，使带 ?srsltid 等参数的同一页面归并
@@ -570,6 +641,7 @@ class StatEngine(object):
             conn.execute("PRAGMA mmap_size=268435456")     # 连接级 256MB mmap 读（默认 0）
         except Exception:
             pass
+        _track_db_conn(conn)
         return conn
 
     @contextmanager
@@ -1151,9 +1223,14 @@ class StatEngine(object):
             if ts > now_ms + 5 * 60 * 1000:
                 ts = now_ms
             path = _clean_path(ev.get('path'))
-            ref = (ev.get('ref') or '')[:300]
-            lang = (ev.get('lang') or '')[:40]
-            screen = (ev.get('screen') or '')[:20]
+            # 合规最小化（v1.9.7）：
+            # - ref 只留 scheme://host/path（剥离 query/fragment，避免搜索词/邮箱/token 落库）
+            # - 停采 lang / screen（无展示用途，降低指纹面），旧嵌入上报的字段一律丢弃
+            # - ua 原文不再入库（仅用于内存中 is_bot 过滤与解析 device/browser/os）
+            ref = _clean_ref(ev.get('ref'))
+            lang = ''
+            screen = ''
+            ua_stored = ''
             meta = None
             if etype == 'perf':
                 # Core Web Vitals：meta 存 JSON 指标（秒 / 无量纲）
@@ -1211,7 +1288,7 @@ class StatEngine(object):
             conn.execute(
                 "INSERT INTO events(site,visitor,session,ts,type,path,ref,lang,screen,duration,device,browser,os,ua,country_code,country_name,city,meta,isp,asn) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (site, visitor, session, ts, etype, path, ref, lang, screen, duration, device, browser, os_name, ua[:500], cc, cname, city, meta, isp, asn))
+                (site, visitor, session, ts, etype, path, ref, lang, screen, duration, device, browser, os_name, ua_stored, cc, cname, city, meta, isp, asn))
             conn.commit(); conn.close()
             return True
         except Exception as e:
@@ -1506,6 +1583,92 @@ class StatEngine(object):
         except Exception as e:
             self._log('set_retention_days ERROR: %s' % e)
             return None
+
+    # ---------------- 数据合规：CSV 导出开关（默认关闭，按需开启） ----------------
+    def get_export_enabled(self):
+        """CSV 导出默认关闭；管理员在「数据合规」开启后，管理员账号才可调用 /api/export。"""
+        try:
+            conn = self._conn()
+            row = conn.execute("SELECT value FROM meta WHERE key='export_enabled'").fetchone()
+            conn.close()
+            return bool(row and str(row[0]).strip() == '1')
+        except Exception:
+            return False
+
+    def set_export_enabled(self, enabled):
+        try:
+            on = bool(enabled)
+            conn = self._conn()
+            conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('export_enabled', ?)",
+                         ('1' if on else '0',))
+            conn.commit(); conn.close()
+            return on
+        except Exception as e:
+            self._log('set_export_enabled ERROR: %s' % e)
+            return None
+
+    # ---------------- 数据主体请求（DSR）：按访客硬删除 ----------------
+    def delete_visitor(self, visitor):
+        """硬删除指定访客的全部事件与屏蔽记录（跨全部站点，不可恢复）。返回 (events_deleted, blocked_deleted)。"""
+        visitor = (visitor or '').strip()
+        if not visitor:
+            return 0, 0
+        conn = self._conn()
+        try:
+            n_ev = conn.execute("DELETE FROM events WHERE visitor=?", (visitor,)).rowcount or 0
+            n_bl = conn.execute("DELETE FROM blocked_visitors WHERE visitor=?", (visitor,)).rowcount or 0
+            conn.commit()
+        finally:
+            conn.close()
+        for _k in list(self._dc_blocked_cache):
+            if _k[1] == visitor:
+                self._dc_blocked_cache.discard(_k)
+        with _stats_cache_lock:
+            _stats_cache.clear()
+        self._log('delete_visitor: %s (events=%d blocked=%d)' % (self._vid_tag(visitor), n_ev, n_bl))
+        return n_ev, n_bl
+
+    # ---------------- 存量数据最小化（一次性） ----------------
+    def scrub_legacy_pii(self):
+        """一次性清理历史行里的过度采集字段：ua 原文、lang、screen，以及 ref 的 query/fragment。
+
+        仅清理 v1.9.7 之前入库的数据（之后 add_event 已不再写入）；幂等（meta 标记 pii_scrubbed_v1）。
+        返回本次处理的行数。"""
+        try:
+            conn = self._conn()
+            done = conn.execute("SELECT value FROM meta WHERE key='pii_scrubbed_v1'").fetchone()
+            if done and str(done[0]) == '1':
+                conn.close()
+                return 0
+            max_id = conn.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0
+            batch = 20000
+            last = 0
+            total = 0
+            sql = (
+                "UPDATE events SET ua='', lang='', screen='', "
+                "ref=CASE WHEN ref IS NULL THEN NULL ELSE substr(ref, 1, "
+                "  min(CASE WHEN instr(ref,'?')>0 THEN instr(ref,'?')-1 ELSE length(ref) END, "
+                "      CASE WHEN instr(ref,'#')>0 THEN instr(ref,'#')-1 ELSE length(ref) END)) END "
+                "WHERE id > ? AND id <= ?")
+            while last < max_id:
+                cur = conn.execute(sql, (last, min(last + batch, max_id + 1)))
+                n = cur.rowcount or 0
+                conn.commit()
+                total += n
+                last += batch
+                if n == 0 and last >= max_id:
+                    break
+                if last < max_id:
+                    time.sleep(0.05)
+            conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('pii_scrubbed_v1', '1')")
+            conn.commit()
+            conn.close()
+            if total:
+                self._log('scrub_legacy_pii: 已最小化 %d 条历史事件（ua/lang/screen 清空，ref 去 query）' % total)
+            return total
+        except Exception as e:
+            self._log('scrub_legacy_pii ERROR: %s' % e)
+            return 0
 
     # ---------------- 潜在询盘（潜在目标访客）页面规则 ----------------
     def get_lead_patterns(self):
@@ -2371,14 +2534,19 @@ class StatEngine(object):
             }
 
     def get_visitors(self, site, days=30, range_str=None, visitor_limit=200, event_limit=3000,
-                     source=None, refdomain=None, inquiry=None):
-        """按访客聚合其动作序列（Clicky 风格访客会话）。source=来源类型(search/ai/social/link/direct)，refdomain=来源域名（host）。"""
+                     source=None, refdomain=None, inquiry=None, limit_cap=500):
+        """按访客聚合其动作序列（Clicky 风格访客会话）。source=来源类型(search/ai/social/link/direct)，refdomain=来源域名（host）。
+        limit_cap：访客条数上限（API 默认 500；管理员 CSV 导出传更高上限）。"""
         try:
             days = int(days)
         except (ValueError, TypeError):
             days = 30
         days = max(1, min(days, 365))
-        visitor_limit = max(1, min(int(visitor_limit or 200), 500))
+        try:
+            cap = max(1, min(int(limit_cap or 500), 5000))
+        except (ValueError, TypeError):
+            cap = 500
+        visitor_limit = max(1, min(int(visitor_limit or 200), cap))
         event_limit = max(1, min(int(event_limit or 3000), 10000))
         if not site:
             return {'visitors': [], 'total_visitors': 0, 'inquiry_count': 0, 'suspect_count': 0}
@@ -3011,6 +3179,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
+    def handle_one_request(self):
+        # v1.9.7：每个请求结束（含异常）兜底关闭本线程遗留的 SQLite 连接，
+        # 避免异常路径未提交事务一直持有写锁（直到循环 GC）导致埋点写入静默失败。
+        try:
+            return BaseHTTPRequestHandler.handle_one_request(self)
+        finally:
+            _close_tracked_db_conns()
+
     engine = None
     token = DEFAULT_TOKEN
     deploy_key = ''      # 运行时由 main() 设为环境变量 SA_DEPLOY_KEY 的值（全局兜底令牌）
@@ -3067,6 +3243,22 @@ class Handler(BaseHTTPRequestHandler):
         if gz:
             self.send_header('Content-Encoding', 'gzip')
             self.send_header('Vary', 'Accept-Encoding')
+        self.end_headers()
+        if not getattr(self, '_head_mode', False):
+            self.wfile.write(data)
+
+    def _send_csv(self, filename, text):
+        """发送 CSV 下载：UTF-8 BOM（Excel 直接识别中文）+ no-store + 附件文件名。"""
+        data = ('\ufeff' + (text or '')).encode('utf-8')
+        safe_fn = ''.join(ch for ch in (filename or 'export.csv')
+                          if ch.isalnum() or ch in '._-')
+        if not safe_fn:
+            safe_fn = 'export.csv'
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/csv; charset=utf-8')
+        self.send_header('Content-Disposition', 'attachment; filename="%s"' % safe_fn)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         if not getattr(self, '_head_mode', False):
             self.wfile.write(data)
@@ -3372,7 +3564,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == '/tracker.js':
             f = os.path.join(self.www_root, 'tracker.js')
-            self._send_file(f, 'application/javascript; charset=utf-8')
+            # 版本化：ETag 纳入 VERSION（同 URL 也会随版本失效）；缓存从 1h 降到 10min，
+            # 面板生成的嵌入代码还会带 ?v=<VERSION>（立即失效）。
+            self._send_file(f, 'application/javascript; charset=utf-8',
+                            cache_seconds=600, replace_ver=True)
             return
 
         if path == '/api/event':
@@ -3474,7 +3669,8 @@ class Handler(BaseHTTPRequestHandler):
                 tz = self.engine.get_timezone_offset()
                 lp = self.engine.get_lead_patterns()
                 self._send_json({'status': True, 'retention_days': days,
-                                 'timezone_offset': tz, 'lead_patterns': lp})
+                                 'timezone_offset': tz, 'lead_patterns': lp,
+                                 'export_enabled': self.engine.get_export_enabled()})
             except Exception as e:
                 self._send_json({'status': False, 'error': str(e)}, 500)
             return
@@ -3499,6 +3695,65 @@ class Handler(BaseHTTPRequestHandler):
                                  'suspect_highpv_count': recs.get('suspect_highpv_count', 0)})
             except Exception as e:
                 self._send_json({'status': False, 'error': str(e)}, 500)
+            return
+
+        if path in ('/api/export', '/api/export.csv', '/api/export/'):
+            # 合规：CSV 导出默认关闭（meta.export_enabled=0）；仅管理员可调用，需先在「数据合规」开启
+            user = self._auth(require_admin=True)
+            if not user:
+                return
+            if not self.engine.get_export_enabled():
+                self._send_json({'status': False, 'error': 'CSV 导出未开启（请在站点管理 → 数据合规中开启）'}, 403)
+                return
+            site = (query.get('site', [''])[0] or '').strip()
+            if not site:
+                self._send_json({'status': False, 'error': '缺少站点参数'}, 400)
+                return
+            typ = (query.get('type', ['visitors'])[0] or 'visitors').strip().lower()
+            if typ not in ('visitors', 'daily'):
+                self._send_json({'status': False, 'error': 'type 仅支持 visitors / daily'}, 400)
+                return
+            days = query.get('days', ['30'])[0]
+            range_str = query.get('range', [''])[0]
+            ts = datetime.now(TZ_BEIJING).strftime('%Y%m%d_%H%M%S')
+            fsite = ''.join(ch for ch in site if ch.isalnum() or ch in '.-')[:60] or 'site'
+            try:
+                if typ == 'daily':
+                    st = self.engine.get_stats(site, days, range_str=range_str or None)
+                    if 'error' in st:
+                        self._send_json({'status': False, 'error': st.get('error')}, 400); return
+                    rows = [[d.get('date', ''), d.get('pv', 0), d.get('uv', 0)]
+                            for d in (st.get('daily') or [])]
+                    self._send_csv('site_analytics_daily_%s_%s.csv' % (fsite, ts),
+                                   _csv_text(['日期(Date)', '浏览量(PV)', '独立访客(UV)'], rows))
+                    return
+                recs = self.engine.get_visitors(
+                    site, days, range_str=range_str or None,
+                    visitor_limit=5000, limit_cap=5000, event_limit=10000,
+                    source=(query.get('source', [''])[0] or None),
+                    refdomain=(query.get('refdomain', [''])[0] or None),
+                    inquiry=(query.get('inquiry', [''])[0] in ('1', 'true', 'True')))
+                header = ['访客(Visitor)', '站点(Site)', '首次访问(First Seen)', '最近访问(Last Seen)',
+                          '浏览量(PV)', '访问页数(Pages)', '停留秒(Duration s)', '设备(Device)',
+                          '浏览器(Browser)', '系统(OS)', '国家/地区(Country)', '城市(City)',
+                          '运营商(ISP)', 'ASN', '来路页(Referrer)', '落地页(Landing)',
+                          '潜在目标访客(Lead)', '疑似异常(Suspect)']
+                rows = []
+                for v in recs.get('visitors', []):
+                    pl = v.get('pages_list') or []
+                    landing = pl[-1].get('path', '') if pl else ''
+                    rows.append([v.get('visitor', ''), v.get('site', ''), v.get('first_time', ''),
+                                 v.get('last_time', ''), v.get('pv', 0), v.get('pages_count', 0),
+                                 v.get('duration_total', 0), v.get('device', ''), v.get('browser', ''),
+                                 v.get('os', ''), v.get('country', ''), v.get('city', ''),
+                                 v.get('isp', ''), v.get('asn', ''), v.get('referer', ''),
+                                 landing, '是' if v.get('is_inquiry') else '否',
+                                 '是' if v.get('suspicious') else '否'])
+                self._send_csv('site_analytics_visitors_%s_%s.csv' % (fsite, ts),
+                               _csv_text(header, rows))
+            except Exception as e:
+                self._log('api/export ERROR: %s' % e)
+                self._send_json({'status': False, 'error': '导出失败'}, 500)
             return
 
         if path in ('/api/admin/blocked', '/api/admin/blocked/'):
@@ -3595,6 +3850,25 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         if not self._csrf_ok(path): return
+        if path in ('/api/admin/delete-visitor', '/api/admin/delete-visitor/'):
+            # DSR（数据主体请求）：按访客硬删除全部站点事件 + 屏蔽记录，不可恢复；仅管理员
+            if not self._auth(require_admin=True): return
+            try:
+                raw = self._read_body()
+                body = {}
+                if raw:
+                    try:
+                        body = json.loads(raw.decode('utf-8'))
+                    except Exception:
+                        body = {}
+                visitor = (body.get('visitor') or '').strip()
+                if not visitor:
+                    self._send_json({'status': False, 'error': '缺少访客 ID'}, 400); return
+                n_ev, n_bl = self.engine.delete_visitor(visitor)
+                self._send_json({'status': True, 'deleted_events': n_ev, 'deleted_blocked': n_bl})
+            except Exception as e:
+                self._send_json({'status': False, 'error': str(e)}, 500)
+            return
         if path in ('/api/admin/block', '/api/admin/block/'):
             # 确认为异常爬虫后软屏蔽该访客：保留原始事件，统计读取时排除（可恢复）
             # 管理类操作（屏蔽/设置/排序/加站/令牌轮换）：仅管理员
@@ -3670,6 +3944,13 @@ class Handler(BaseHTTPRequestHandler):
                     lp = self.engine.set_lead_patterns(body['lead_patterns'])
                     if lp is not None:
                         resp['lead_patterns'] = lp
+                if 'export_enabled' in body and body['export_enabled'] is not None:
+                    v = body['export_enabled']
+                    on = v is True or (isinstance(v, (int, float)) and v != 0) or \
+                        (isinstance(v, str) and v.strip().lower() in ('1', 'true', 'on', 'yes'))
+                    r = self.engine.set_export_enabled(on)
+                    if r is not None:
+                        resp['export_enabled'] = r
                 if body.get('cleanup_now'):
                     resp['deleted'] = self.engine.cleanup_old_events(body.get('days'))
                 if 'retention_days' not in resp and 'deleted' not in resp:
@@ -3678,6 +3959,8 @@ class Handler(BaseHTTPRequestHandler):
                     resp['timezone_offset'] = self.engine.get_timezone_offset()
                 if 'lead_patterns' not in resp:
                     resp['lead_patterns'] = self.engine.get_lead_patterns()
+                if 'export_enabled' not in resp:
+                    resp['export_enabled'] = self.engine.get_export_enabled()
                 self._send_json({'status': True, 'data': resp})
             except Exception as e:
                 self._send_json({'status': False, 'error': str(e)}, 500)
@@ -4006,6 +4289,13 @@ def main():
                 sys.stderr.write('[info] 历史路径清洗：已归一化 %d 条含查询串/片段的路径\n' % n_path)
         except Exception as e:
             sys.stderr.write('[warn] 历史路径清洗失败：%s\n' % e)
+        try:
+            n_pii = engine.scrub_legacy_pii()
+            if n_pii:
+                sys.stderr.write('[info] 历史数据最小化：已清理 %d 条事件的 UA/语言/屏幕/来源查询串\n' % n_pii)
+        except Exception as e:
+            sys.stderr.write('[warn] 历史数据最小化失败：%s\n' % e)
+        _close_tracked_db_conns()
     _startup_thread = threading.Thread(target=_run_startup_tasks, daemon=True)
     _startup_thread.start()
     # v1.7.1：常驻定时维护线程——过期会话每小时清理一次（原先只在启动时清一次，长驻进程 sessions 表只增不减）
@@ -4033,6 +4323,7 @@ def main():
             # 每天让 SQLite 更新 sqlite_stat1：数据分布变化后优化器才能选对索引
             if ticks % 24 == 0:
                 engine.run_periodic_db_maintenance(optimize=True)
+            _close_tracked_db_conns()
     threading.Thread(target=_run_periodic_maintenance, daemon=True).start()
     Handler.engine = engine
     Handler.deploy_key = (args.deploy_key or '').strip() or DEPLOY_KEY
