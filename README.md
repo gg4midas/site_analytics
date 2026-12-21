@@ -26,7 +26,8 @@
 - **实时监控**：最近访客流，面板每 5 秒轮询刷新。
 - **访客地域（可选）**：国家 / 地区分布 + 城市 TOP，带国旗；另可识别运营商（ASN）。
 - **时间范围**：近 1 天 / 近 7 天 / 近 30 天，按天聚合。
-- **站点管理**：面板内手动添加站点，自动生成已含部署令牌的埋点代码，一键复制；支持删除站点（含其全部数据）。
+- **站点管理**：手动添加站点，自动生成已含部署令牌的埋点代码，一键复制；支持删除站点（含其全部数据）。
+- **设置中心（独立页面 `/settings`）**：集中管理站点与埋点代码、部署令牌、数据保留 / 时区 / 潜在目标访客规则、数据合规（CSV 导出开关、按访客删除）、屏蔽访客、用户管理与账户安全；看板顶栏 ⚙ 与头像菜单可直达。
 - **SQLite 事件存储**，按天聚合查询，单文件易备份。
 - **公开上报端点**（`/api/event`，CORS 开放）；看板与查询接口**账号登录鉴权**（v1.5.0 起，admin / viewer 权限分级）。
 - **反作弊**：自动剔除 `navigator.webdriver` 与已知爬虫 UA。
@@ -112,7 +113,7 @@ site_analytics/
 
 > **静态资源清理（本批）**：前端地图实际加载的始终是 `static/world_map.json`。已删除 `static/world.json`（1,010,239 B，全仓零引用，与 `world_map.json` 几何重复）；`static/world_map.json` 的坐标精度降到 **2 位小数**（1,069,687 B → 462,979 B；217 个 features / Polygon 126 / MultiPolygon 91 全部不变）。精度**不能**降到 1 位——实测会产生大量退化边与塌缩环。自更新清单只覆盖运行时文件、不含文档，详见「升级完整性校验」。
 
-> **回归脚本（本批）**：新增 `tests/` 目录，含 10 个纯标准库 / bash 回归脚本，从仓库根用 `python tests/test_xxx.py` 运行，脚本会自动定位 `app.py`。`tests/` 不在 `sha256sums.txt`（只列 18 个运行时文件）中，但 tag tarball 会带上它们；因此 `sa-console.sh` 白名单只放行 `tests/` 顶层的 `.py` 脚本（正则 `tests/[A-Za-z0-9_.-]+\.py`），且覆盖安装时排除 `tests`，避免把测试脚本写进生产目录。
+> **回归脚本（本批）**：新增 `tests/` 目录，含 10 个纯标准库 / bash 回归脚本，从仓库根用 `python tests/test_xxx.py` 运行，脚本会自动定位 `app.py`。`tests/` 不在 `sha256sums.txt`（只列 21 个运行时文件）中，但 tag tarball 会带上它们；因此 `sa-console.sh` 白名单只放行 `tests/` 顶层的 `.py` 脚本（正则 `tests/[A-Za-z0-9_.-]+\.py`），且覆盖安装时排除 `tests`，避免把测试脚本写进生产目录。
 
 ---
 
@@ -490,7 +491,7 @@ ln -s "$(pwd)/sa-console.sh" /usr/local/bin/sa-console
 - 校验顺序固定为：下载 → 按**首个成功下载源**推导清单 URL → 清单格式校验 → tar 条目名安全检查 → 解压 → 逐文件 sha256 校验 → 清单外文件白名单 → **全部在 `do_stop` 之前完成**（先校验、后停服）。
 - tar 条目名检查**无条件强制**，拒绝：绝对路径、`..`、反斜杠、控制字符，以及 symlink / hardlink / FIFO / 设备文件。
 - GNU tar 使用 `--no-same-owner --no-same-permissions -k`；非 GNU tar（busybox / bsdtar）降级为普通 `tar -xzf`，但解压后统一执行 `chown -R` 与 `chmod a-s`。
-- `sha256sums.txt` **只列 18 个运行时文件**：`app.py`、`index.html`、`tracker.js`、`tracker-loader.html`、`sa-console.sh`、`site_analytics.service`、`nginx_bypass_auth.conf`、`update_geoip.sh`、`make_mirror.sh`、`start.sh`、`restart.sh`、`LICENSE`、`static/app.js`、`static/echarts.min.js`、`static/i18n.js`、`static/iso3166.json`、`static/style.css`、`static/world_map.json`。文档与 `.gitignore` 被排除——因为 gitee 分支与 main 的 `README.md` 字节不同、且缺少 `README_EN.md`，按分支打包的镜像若用全量清单会误报；白名单额外允许 `static/world.json`（旧 tag 回滚需要）与 `tests/` 顶层的 `.py` 回归脚本——后者会随 tag tarball 一起分发、但既非运行时文件也不纳入清单；覆盖安装时用 `--exclude='tests'` 排除，不会写进生产目录。
+- `sha256sums.txt` **只列 21 个运行时文件**：`app.py`、`index.html`、`settings.html`、`tracker.js`、`tracker-loader.html`、`sa-console.sh`、`site_analytics.service`、`nginx_bypass_auth.conf`、`update_geoip.sh`、`make_mirror.sh`、`start.sh`、`restart.sh`、`LICENSE`、`static/app.js`、`static/settings.js`、`static/settings.css`、`static/echarts.min.js`、`static/i18n.js`、`static/iso3166.json`、`static/style.css`、`static/world_map.json`。文档与 `.gitignore` 被排除——因为 gitee 分支与 main 的 `README.md` 字节不同、且缺少 `README_EN.md`，按分支打包的镜像若用全量清单会误报；白名单额外允许 `static/world.json`（旧 tag 回滚需要）与 `tests/` 顶层的 `.py` 回归脚本——后者会随 tag tarball 一起分发、但既非运行时文件也不纳入清单；覆盖安装时用 `--exclude='tests'` 排除，不会写进生产目录。
 
 > **可信边界（如实说明）**：同源归档 + 清单能防传输损坏、CDN 投毒与二级镜像投毒；但它**防不住 Release 资产本身被篡改**——那需要 GPG / minisign / Sigstore 之类的签名，本项目当前不提供，请勿据此认为资产已获签名保护。
 

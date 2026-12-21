@@ -21,7 +21,7 @@
       <div class="seg-group" data-i18n-attr="title:站点">
         <select id="selSite" onchange="onSiteChange()"><option value="" data-i18n="加载中…">加载中…</option></select>
         <span class="seg-sep"></span>
-        <button class="icon-btn adm" data-act="site-manager" data-i18n-attr="title:站点管理" title="站点管理" aria-label="站点管理">＋</button>
+        <button class="icon-btn adm" data-act="open-settings" data-i18n-attr="title:设置中心" title="设置中心" aria-label="设置中心">⚙</button>
       </div>
       <div class="seg-group" data-i18n-attr="title:时间范围">
         <select id="selRange" onchange="onRangeChange()"></select>
@@ -280,109 +280,6 @@
       <div class="note" data-i18n="仅展示所选窗口内的事件，并按时间倒序（最新在最前）。数据由访客浏览器实时上报。">仅展示所选窗口内的事件，并按时间倒序（最新在最前）。数据由访客浏览器实时上报。</div>
     </div>
   </section>
-</div>
-
-<!-- 站点管理弹窗 -->
-<div id="siteModal" class="modal" style="display:none">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="siteModalTitle">
-      <div class="modal-head">
-        <span id="siteModalTitle" data-i18n="站点管理">站点管理</span>
-        <button class="x" data-act="close-site" aria-label="关闭">×</button>
-      </div>
-    <div class="modal-body">
-      <div class="deploy-code">
-        <div class="dc-title" data-i18n-html="① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code>&amp;lt;/head&amp;gt;</code> 前）">① 复制下面这段通用代码，粘贴到你的网站（如 WP 主题 header 的 <code>&lt;/head&gt;</code> 前）</div>
-        <div class="dc-note" data-i18n="一段代码即可监控所有语言域名（www / de / fr 等），自动按访问域名区分，无需为每个域名单独部署；并会自动绕过缓存插件本地化，不必逐个站点配 exclude。域名已自动生成为当前看板地址，无需手动替换。">一段代码即可监控所有语言域名（www / de / fr 等），自动按访问域名区分，无需为每个域名单独部署；并会自动绕过缓存插件本地化，不必逐个站点配 exclude。域名已自动生成为当前看板地址，无需手动替换。</div>
-        <div class="code-box"><pre id="deployCode"></pre><div class="code-actions"><button class="mini" data-act="copy" data-a1="deployCode" data-i18n="复制">复制</button></div></div>
-      </div>
-      <div class="add-row">
-        <input id="newSite" data-i18n-attr="placeholder:要监控的域名，如 example.com（可选）" placeholder="要监控的域名，如 example.com（可选）">
-        <input id="newLabel" data-i18n-attr="placeholder:备注名（可选）" placeholder="备注名（可选）">
-        <button class="btn adm" data-act="add-site" data-i18n="添加站点">添加站点</button>
-      </div>
-      <div class="note" data-i18n="部署上方代码后，访问各域名即会自动出现在站点列表与下拉框中；在此可删除不再需要的站点（含其全部数据）。">部署上方代码后，访问各域名即会自动出现在站点列表与下拉框中；在此可删除不再需要的站点（含其全部数据）。</div>
-      <div id="siteList"></div>
-      <div class="retention-box">
-        <div class="dc-title" data-i18n="② 数据保留策略">② 数据保留策略</div>
-        <div class="dc-note" data-i18n="系统会按保留期自动清理超过期限的原始访问事件与屏蔽记录（启动与运行时执行），以控制数据库体积。默认保留 720 天，可设范围 7–3650 天。">系统会按保留期自动清理超过期限的原始访问事件与屏蔽记录（启动与运行时执行），以控制数据库体积。默认保留 720 天，可设范围 7–3650 天。</div>
-        <div class="retention-row">
-          <input id="retentionDays" type="number" min="7" max="3650" step="1" placeholder="720">
-          <span style="color:var(--muted);font-size:12px" data-i18n="天">天</span>
-          <button class="mini adm" data-act="save-retention" data-i18n="保存保留期">保存保留期</button>
-          <button class="mini danger adm" data-act="cleanup" data-i18n="立即清理过期数据">立即清理过期数据</button>
-          <span id="retentionResult" style="color:var(--muted);font-size:12px"></span>
-        </div>
-      </div>
-      <div class="retention-box">
-        <div class="dc-title" data-i18n="④ 潜在目标访客规则">④ 潜在目标访客规则</div>
-        <div class="dc-note" data-i18n="定义哪些被访问页面视为「潜在目标访客」。每行一个路径片段或 * 通配符模式（不区分大小写、已做 URL 解码），命中任一即标记。">定义哪些被访问页面视为「潜在目标访客」。每行一个路径片段或 * 通配符模式（不区分大小写、已做 URL 解码），命中任一即标记。</div>
-        <div class="retention-row" style="flex-direction:column;align-items:stretch;gap:8px">
-          <textarea id="leadPatterns" rows="5" style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text)" placeholder="/product&#10;contact&#10;/p/*"></textarea>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button class="mini adm" data-act="save-lead" data-i18n="保存设置">保存设置</button>
-            <button class="mini adm" data-act="reset-lead" data-i18n="恢复默认">恢复默认</button>
-            <span class="dc-note" style="margin:0" data-i18n="每行一个模式，留空则恢复默认（内置多语种产品/联系页关键词）。">每行一个模式，留空则恢复默认（内置多语种产品/联系页关键词）。</span>
-            <span id="leadResult" style="color:var(--muted);font-size:12px"></span>
-          </div>
-        </div>
-      </div>
-      <div class="retention-box">
-        <div class="dc-title" data-i18n="⑤ 统计时区">⑤ 统计时区</div>
-        <div class="dc-note" data-i18n="按该时区聚合与展示「自然日 / 小时」维度（影响概览趋势、月份与日期标签）。默认东八区（UTC+8）。">按该时区聚合与展示「自然日 / 小时」维度（影响概览趋势、月份与日期标签）。默认东八区（UTC+8）。</div>
-        <div class="retention-row">
-          <input id="tzOffset" type="number" step="0.5" min="-12" max="14" placeholder="8">
-          <span style="color:var(--muted);font-size:12px" data-i18n="时区偏移（小时，相对 UTC，可带小数，范围 -12 ~ +14）">时区偏移（小时，相对 UTC，可带小数，范围 -12 ~ +14）</span>
-          <button class="mini adm" data-act="save-tz" data-i18n="保存设置">保存设置</button>
-          <span id="tzResult" style="color:var(--muted);font-size:12px"></span>
-        </div>
-      </div>
-      <div class="retention-box">
-        <div class="dc-title" data-i18n="⑥ 数据合规（按需开启）">⑥ 数据合规（按需开启）</div>
-        <div class="dc-note" data-i18n="CSV 导出默认关闭；开启后管理员可在访客页 / 概览页导出当前站点与区间的 CSV（数据合规按需开启）。">CSV 导出默认关闭；开启后管理员可在访客页 / 概览页导出当前站点与区间的 CSV（数据合规按需开启）。</div>
-        <div class="retention-row">
-          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
-            <input type="checkbox" id="exportEnabledChk" style="width:auto">
-            <span data-i18n="启用 CSV 导出">启用 CSV 导出</span>
-          </label>
-          <button class="mini adm" data-act="save-export" data-i18n="保存设置">保存设置</button>
-          <span id="exportResult" style="color:var(--muted);font-size:12px"></span>
-        </div>
-        <div class="dc-note" style="margin-top:10px" data-i18n="数据主体请求（DSR）：按访客 ID 硬删除该访客在全部站点的原始事件与屏蔽记录（不可恢复；建议先备份 data/events.db）。">数据主体请求（DSR）：按访客 ID 硬删除该访客在全部站点的原始事件与屏蔽记录（不可恢复；建议先备份 data/events.db）。</div>
-        <div class="retention-row">
-          <input id="dsrVisitorId" type="text" placeholder="完整访客 ID" data-i18n-attr="placeholder:完整访客 ID">
-          <button class="mini danger adm" data-act="delete-visitor" data-i18n="删除该访客数据">删除该访客数据</button>
-          <span id="dsrResult" style="color:var(--muted);font-size:12px"></span>
-        </div>
-      </div>
-      <div class="retention-box">
-        <div class="dc-title" data-i18n="③ 已屏蔽访客（机房 / 数据中心流量自动排除）">③ 已屏蔽访客（机房 / 数据中心流量自动排除）</div>
-        <div class="dc-note" data-i18n="系统会自动排除机房 / 数据中心网络（云主机、托管、CDN 等）的访客，不计入任何统计；其原始数据被保留、可恢复。需要查看或恢复误判时，展开下方列表即可。">系统会自动排除机房 / 数据中心网络（云主机、托管、CDN 等）的访客，不计入任何统计；其原始数据被保留、可恢复。需要查看或恢复误判时，展开下方列表即可。</div>
-        <div class="blocked-toggle" id="blockedToggle" data-act="blocked"><span id="blockedArrow">▸</span> <span id="blockedLabel" data-i18n="展开已屏蔽访客">展开已屏蔽访客</span>（<span id="blockedCount">0</span>）</div>
-        <div id="blockedList" class="blocked-list" style="display:none"></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- 用户管理弹窗（v1.5.0 登录鉴权） -->
-<div id="userModal" class="modal" style="display:none">
-    <div class="modal-box" role="dialog" aria-modal="true">
-      <div class="modal-head">
-        <span data-i18n="用户管理">用户管理</span>
-        <button class="mini" data-act="close-users">✕</button>
-      </div>
-      <div class="add-row">
-        <input id="newUser" data-i18n-attr="placeholder:用户名（2-32 位）" placeholder="用户名（2-32 位）">
-        <input id="newUserPwd" type="password" data-i18n-attr="placeholder:密码（至少 6 位）" placeholder="密码（至少 6 位）">
-        <select id="newUserRole">
-          <option value="viewer" data-i18n="普通用户（只读）">普通用户（只读）</option>
-          <option value="admin" data-i18n="管理员">管理员</option>
-        </select>
-        <button class="btn adm" data-act="create-user" data-i18n="创建用户">创建用户</button>
-      </div>
-      <div class="note" data-i18n="普通用户可查看全部分析数据但不能修改任何设置；管理员拥有全部权限。自助注册的账号默认待审，需管理员在此启用后才能登录。">普通用户可查看全部分析数据但不能修改任何设置；管理员拥有全部权限。自助注册的账号默认待审，需管理员在此启用后才能登录。</div>
-      <div id="userList"></div>
-    </div>
 </div>
 
 <script src="static/i18n.js?v=__VER__"></script>

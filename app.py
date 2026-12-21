@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.7"
+VERSION = "1.9.8"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -1951,24 +1951,34 @@ class StatEngine(object):
             self._log('clean_stored_paths ERROR: %s' % e)
             return 0
 
-    def get_blocked_visitors(self, site=None):
-        """返回已软屏蔽访客列表（按屏蔽时间倒序）。site 传入时仅返回该主域下屏蔽记录。"""
+    def get_blocked_visitors(self, site=None, limit=0, q=''):
+        """返回已软屏蔽访客列表（按屏蔽时间倒序）。site 传入时仅返回该主域下屏蔽记录；
+        limit>0 限制条数（设置中心列表/搜索用）；q 关键词按 visitor/site/isp/reason 过滤。"""
         try:
             conn = self._conn()
+            where = []
+            args = []
             if site:
                 sites = self._sites_under_root(site)
                 if sites:
                     ph = ','.join('?' * len(sites))
-                    rows = conn.execute(
-                        "SELECT visitor, site, reason, isp, asn, created FROM blocked_visitors "
-                        "WHERE site IN (%s) OR site='' ORDER BY created DESC" % ph, tuple(sites)).fetchall()
+                    where.append("(site IN (%s) OR site='')" % ph)
+                    args.extend(sites)
                 else:
-                    # 传入主域但库中没有其下任何子域：无站点级屏蔽记录可返回
-                    rows = []
-            else:
-                rows = conn.execute(
-                    "SELECT visitor, site, reason, isp, asn, created FROM blocked_visitors "
-                    "ORDER BY created DESC").fetchall()
+                    conn.close()
+                    return []
+            q = (q or '').strip()
+            if q:
+                like = '%' + q.replace('%', '').replace('_', '') + '%'
+                where.append("(visitor LIKE ? OR site LIKE ? OR isp LIKE ? OR reason LIKE ?)")
+                args.extend([like, like, like, like])
+            sql = ("SELECT visitor, site, reason, isp, asn, created FROM blocked_visitors "
+                   + (("WHERE " + " AND ".join(where) + " ") if where else "")
+                   + "ORDER BY created DESC")
+            if limit:
+                sql += " LIMIT ?"
+                args.append(int(limit))
+            rows = conn.execute(sql, tuple(args)).fetchall()
             conn.close()
             out = []
             for r in rows:
@@ -3467,6 +3477,9 @@ class Handler(BaseHTTPRequestHandler):
         sfs = (self.headers.get('Sec-Fetch-Site', '') or '').lower()
         if sfs == 'cross-site':
             self._send_json({'status': False, 'error': '跨站请求被拒绝'}, 403); return False
+        if sfs == 'same-origin':
+            # 现代浏览器对同源请求打此标记（脚本无法伪造），即使反代改写了 Host 头也可安全放行
+            return True
         candidate = ''
         if origin and origin != 'null': candidate = origin
         elif referer: candidate = referer
@@ -3760,7 +3773,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self._auth(): return
             site = query.get('site', [''])[0]
             try:
-                blocked = self.engine.get_blocked_visitors(site or None)
+                lim = max(0, min(int(query.get('limit', ['0'])[0] or 0), 2000))
+            except Exception:
+                lim = 0
+            bq = query.get('q', [''])[0]
+            try:
+                blocked = self.engine.get_blocked_visitors(site or None, limit=lim, q=bq)
                 self._send_json({'status': True, 'data': blocked})
             except Exception as e:
                 self._send_json({'status': False, 'error': str(e)}, 500)
@@ -3799,6 +3817,13 @@ class Handler(BaseHTTPRequestHandler):
             # index.html 是前端主壳，升级后必须立即生效；关闭浏览器长缓存（每次请求都通过 ETag 重新验证）
             # v1.6.0：壳内静态引用带 ?v=__VER__，serve 时注入 VERSION（发版即破缓存）
             self._send_file(idx, 'text/html; charset=utf-8', cache_seconds=0, replace_ver=True)
+            return
+
+        if path in ('/settings', '/settings.html', '/settings/'):
+            # 独立设置中心（v1.9.8）：站点/数据/合规/屏蔽/用户/账户，与看板解耦
+            if not self._auth_page(): return
+            st = os.path.join(self.www_root, 'settings.html')
+            self._send_file(st, 'text/html; charset=utf-8', cache_seconds=0, replace_ver=True)
             return
 
         if path.startswith('/static/'):

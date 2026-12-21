@@ -151,14 +151,15 @@ document.addEventListener('click', function(e){
   var i = parseInt(a1, 10);
   if(act === 'filter') e.preventDefault();  // href="#" 避免跳到页首
   switch(act){
-    case 'site-manager': openSiteManager(); break;
+    case 'open-settings': location.href = apiUrl('/settings'); break;
+    case 'site-manager': location.href = apiUrl('/settings#sites'); break;
     case 'apply-range': applyCustomRange(); break;
     case 'refresh': manualRefresh(); break;
     case 'lang': switchLang(SA_LANG==='en'?'zh':'en'); break;
     case 'theme': toggleTheme(); break;
     case 'usermenu': toggleUserMenu(e); break;
-    case 'users': openUsers(); closeUserMenu(); break;
-    case 'mypwd': changeMyPwd(); closeUserMenu(); break;
+    case 'users': closeUserMenu(); location.href = apiUrl('/settings#users'); break;
+    case 'mypwd': closeUserMenu(); location.href = apiUrl('/settings#account'); break;
     case 'logout': closeUserMenu(); logout(); break;
     case 'tab': switchTab(a1); break;
     case 'blocked-note': toggleBlockedNote(); break;
