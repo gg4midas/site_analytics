@@ -275,7 +275,12 @@ var I18N_EN = {
 "两次输入的新密码不一致":"The two new passwords do not match",
 "密码已修改，请重新登录…":"Password changed, please sign in again...",
 "密码已修改，请重新登录":"Password changed, please sign in again",
-"修改失败":"Update failed"
+"修改失败":"Update failed",
+"多站点数据一览":"All Sites Overview",
+"各站点在当前区间（{r}）的浏览量 / 独立访客对比，点击行切换站点":"Pageviews / unique visitors per site for the current range ({r}). Click a row to switch site.",
+"趋势（PV / UV）":"Trend (PV / UV)",
+"暂无站点数据":"No site data yet",
+"点击切换到该站点":"Click to switch to this site"
 };
 /* 窄屏短标签（v1.8 顶栏）：时间范围下拉在 ≤760px 时用短文案，保证主控与工具条同排不换行 */
 var I18N_SHORT_ZH = {'今天':'今天','昨天':'昨天','过去2天':'2天','过去7天':'7天','过去14天':'14天',

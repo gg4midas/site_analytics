@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.8"
+VERSION = "1.9.9"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -2090,7 +2090,8 @@ class StatEngine(object):
                     pv, uv = hmap.get(hs, (0, 0))
                     # 标签：HH:MM 或 MM-DD HH（与原逻辑一致）
                     label = cur.strftime('%m-%d %H:00') if (end_dt - cur).days > 0 else cur.strftime('%H:00')
-                    trend.append({'label': label, 'pv': pv, 'uv': uv})
+                    # time：完整「YYYY-MM-DD HH:00」；导出等场景需要可独立定位的小时标签
+                    trend.append({'label': label, 'time': hs + ':00', 'pv': pv, 'uv': uv})
                     cur += timedelta(hours=1)
                 daily = trend
             else:
@@ -2542,6 +2543,75 @@ class StatEngine(object):
                 'blocked_ratio': _blocked_ratio,
                 'blocked_asn_enabled': self.asn_enabled(),
             }
+
+    def get_sites_overview(self, days=30, range_str=None):
+        """多站点数据一览：每个主域站点在当前区间的 PV / UV 与分桶趋势（概览页「多站点数据一览」）。"""
+        try:
+            days = int(days)
+        except (ValueError, TypeError):
+            days = 30
+        days = max(1, min(days, 365))
+        start_ms, end_ms, range_label, granularity = self._parse_range(range_str, days)
+        secs = int(round((getattr(self, '_tz_offset', 8.0)) * 3600))
+        # 分桶键与 _compute_stats 的 trend 完全一致（小时：%Y-%m-%d %H；天：%Y-%m-%d）
+        buckets = []
+        cur = datetime.fromtimestamp(start_ms / 1000, tz=TZ_BEIJING)
+        end_dt = datetime.fromtimestamp(end_ms / 1000, tz=TZ_BEIJING)
+        if granularity == 'hour':
+            while cur < end_dt:
+                buckets.append((cur.strftime('%Y-%m-%d %H'), cur.strftime('%Y-%m-%d %H:00')))
+                cur += timedelta(hours=1)
+        else:
+            while cur < end_dt:
+                d = cur.strftime('%Y-%m-%d')
+                buckets.append((d, d))
+                cur += timedelta(days=1)
+        bindex = {k: i for i, (k, _) in enumerate(buckets)}
+        items = []
+        try:
+            with self._conn_cursor() as c:
+                for meta in self.list_sites()[:60]:
+                    root = meta.get('site') or ''
+                    if not root:
+                        continue
+                    subs = self._sites_under_root(root) or [root]
+                    ph = ','.join('?' * len(subs))
+                    sp = tuple(subs)
+                    row = c.execute(
+                        "SELECT COUNT(*), COUNT(DISTINCT visitor) FROM visible_events "
+                        "WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<? " % ph,
+                        sp + (start_ms, end_ms)).fetchone()
+                    pv, uv = (row[0] or 0), (row[1] or 0)
+                    tpv = [0] * len(buckets)
+                    tuv = [0] * len(buckets)
+                    if buckets:
+                        if granularity == 'hour':
+                            trows = c.execute(
+                                "SELECT strftime('%%Y-%%m-%%d %%H', ts/1000, 'unixepoch', '%+d seconds') b, "
+                                "COUNT(*), COUNT(DISTINCT visitor) FROM visible_events "
+                                "WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<? "
+                                "GROUP BY b" % (secs, ph),
+                                sp + (start_ms, end_ms)).fetchall()
+                        else:
+                            trows = c.execute(
+                                "SELECT strftime('%%Y-%%m-%%d', ts/1000, 'unixepoch', '%+d seconds') b, "
+                                "COUNT(*), COUNT(DISTINCT visitor) FROM visible_events "
+                                "WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<? "
+                                "GROUP BY b" % (secs, ph),
+                                sp + (start_ms, end_ms)).fetchall()
+                        for b, p, u in trows:
+                            idx = bindex.get(b)
+                            if idx is not None:
+                                tpv[idx] = p or 0
+                                tuv[idx] = u or 0
+                    items.append({'site': root, 'label': meta.get('label') or '',
+                                  'pv': pv, 'uv': uv, 'trend': tpv, 'trend_uv': tuv})
+        except Exception as e:
+            self._log('get_sites_overview ERROR: %s' % e)
+        items.sort(key=lambda x: (-x['pv'], -x['uv'], x['site']))
+        return {'range_label': range_label, 'granularity': granularity,
+                'bucket_labels': [lbl for _, lbl in buckets],
+                'sites': items, 'updated': int(time.time())}
 
     def get_visitors(self, site, days=30, range_str=None, visitor_limit=200, event_limit=3000,
                      source=None, refdomain=None, inquiry=None, limit_cap=500):
@@ -3642,6 +3712,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({'status': False, 'error': str(e)}, 500)
             return
 
+        if path in ('/api/sites/overview', '/api/sites/overview/'):
+            if not self._auth(): return
+            days = query.get('days', ['30'])[0]
+            range_str = query.get('range', [''])[0]
+            try:
+                data = self.engine.get_sites_overview(days=days, range_str=range_str or None)
+                self._send_json({'status': True, 'data': data})
+            except Exception as e:
+                self._send_json({'status': False, 'error': str(e)}, 500)
+            return
+
         if path in ('/api/stats', '/api/stats/'):
             if not self._auth(): return
             site = query.get('site', [''])[0]
@@ -3735,10 +3816,21 @@ class Handler(BaseHTTPRequestHandler):
                     st = self.engine.get_stats(site, days, range_str=range_str or None)
                     if 'error' in st:
                         self._send_json({'status': False, 'error': st.get('error')}, 400); return
-                    rows = [[d.get('date', ''), d.get('pv', 0), d.get('uv', 0)]
-                            for d in (st.get('daily') or [])]
+                    dlist = st.get('daily') or []
+                    # 单日 / ≤48h 区间按小时分桶（daily=trend，项为 {label,time,pv,uv}）；
+                    # 此时第一列必须输出完整小时（YYYY-MM-DD HH:00），否则 PV/UV 是分时值、
+                    # 首列却是日期/空值，行与行对应不上。
+                    hourly = bool(dlist) and ('date' not in dlist[0])
+                    if hourly:
+                        rows = [[d.get('time') or d.get('label', ''), d.get('pv', 0), d.get('uv', 0)]
+                                for d in dlist]
+                        header = ['时间(Time)', '浏览量(PV)', '独立访客(UV)']
+                    else:
+                        rows = [[d.get('date', ''), d.get('pv', 0), d.get('uv', 0)]
+                                for d in dlist]
+                        header = ['日期(Date)', '浏览量(PV)', '独立访客(UV)']
                     self._send_csv('site_analytics_daily_%s_%s.csv' % (fsite, ts),
-                                   _csv_text(['日期(Date)', '浏览量(PV)', '独立访客(UV)'], rows))
+                                   _csv_text(header, rows))
                     return
                 recs = self.engine.get_visitors(
                     site, days, range_str=range_str or None,

@@ -158,8 +158,9 @@ document.addEventListener('click', function(e){
     case 'lang': switchLang(SA_LANG==='en'?'zh':'en'); break;
     case 'theme': toggleTheme(); break;
     case 'usermenu': toggleUserMenu(e); break;
-    case 'users': closeUserMenu(); location.href = apiUrl('/settings#users'); break;
-    case 'mypwd': closeUserMenu(); location.href = apiUrl('/settings#account'); break;
+    case 'settings': closeUserMenu(); location.href = apiUrl('/settings'); break;
+    case 'account': closeUserMenu(); location.href = apiUrl('/settings#account'); break;
+    case 'pick-site': pickSite(a1); break;
     case 'logout': closeUserMenu(); logout(); break;
     case 'tab': switchTab(a1); break;
     case 'blocked-note': toggleBlockedNote(); break;
@@ -585,6 +586,7 @@ function getRangeParams(){
 
 function loadData(only, fresh){
   if(!currentSite){ return; }
+  if(currentTab==='overview'){ loadSitesOverview(); }
   setLoading(true);
   setTip(t('正在加载统计数据…'));
   // fresh 仅由「手动刷新」传入：绕过后端 STATS_CACHE_TTL 重新聚合。
@@ -692,6 +694,121 @@ function toggleBlockedNote(){
 function tickHudClock(){
   var el=document.getElementById('hudClock');
   if(el) el.textContent=new Date().toTimeString().slice(0,8);
+}
+
+/* ---------------- 多站点数据一览（概览页） ---------------- */
+function compactTrend(arr, maxPts){
+  arr = arr || [];
+  if(arr.length <= maxPts) return arr.slice();
+  var out = [], step = arr.length / maxPts;
+  for(var i=0;i<maxPts;i++){
+    var a = Math.floor(i*step), b = Math.floor((i+1)*step);
+    if(b <= a) b = a + 1;
+    var s = 0;
+    for(var j=a;j<b && j<arr.length;j++){ s += (arr[j] || 0); }
+    out.push(s);
+  }
+  return out;
+}
+function sparkPolyline(arr, maxV, w, h){
+  var n = arr.length;
+  if(!n) return '';
+  function yOf(v){
+    if(maxV <= 0) return h - 1;
+    var y = (h - 1) - (v / maxV) * (h - 2);
+    if(y < 1) y = 1;
+    if(y > h - 1) y = h - 1;
+    return y;
+  }
+  if(n === 1){
+    var yy = yOf(arr[0]).toFixed(1);
+    return '0,' + yy + ' ' + w + ',' + yy;
+  }
+  var pts = [];
+  for(var i=0;i<n;i++){
+    pts.push((i * (w / (n - 1))).toFixed(1) + ',' + yOf(arr[i]).toFixed(1));
+  }
+  return pts.join(' ');
+}
+function rangeLabelText(rl){
+  rl = rl || '';
+  if(SA_LANG !== 'en') return rl;
+  var map = {'今天':'Today','昨天':'Yesterday','过去2天':'Last 2 days','过去7天':'Last 7 days',
+             '过去14天':'Last 14 days','过去28天':'Last 28 days','过去60天':'Last 60 days','过去90天':'Last 90 days'};
+  if(map[rl]) return map[rl];
+  var m = rl.match(/^过去(\d+)天$/);
+  if(m) return 'Last ' + m[1] + ' days';
+  m = rl.match(/^(\d{4})年(\d{1,2})月$/);
+  if(m) return m[1] + '-' + ('0' + m[2]).slice(-2);
+  m = rl.match(/^(.+?)\s*至\s*(.+)$/);
+  if(m) return m[1] + ' ~ ' + m[2];
+  return rl;
+}
+function renderSitesOverview(d){
+  var wrap = document.getElementById('sitesOverview');
+  if(!wrap) return;
+  var sub = document.getElementById('sitesOverviewSub');
+  if(sub) sub.textContent = t('各站点在当前区间（{r}）的浏览量 / 独立访客对比，点击行切换站点', {r: rangeLabelText((d && d.range_label) || '')});
+  var sites = (d && d.sites) || [];
+  if(!sites.length){
+    wrap.innerHTML = '<div class="empty">' + escapeHtml(t('暂无站点数据')) + '</div>';
+    return;
+  }
+  var maxTv = 0;
+  for(var i=0;i<sites.length;i++){
+    var tp0 = compactTrend(sites[i].trend, 60), tu0 = compactTrend(sites[i].trend_uv, 60);
+    for(var a=0;a<tp0.length;a++){ if(tp0[a] > maxTv) maxTv = tp0[a]; }
+    for(var b=0;b<tu0.length;b++){ if(tu0[b] > maxTv) maxTv = tu0[b]; }
+  }
+  var h = '<table class="so-table"><thead><tr>'
+    + '<th>' + escapeHtml(t('站点')) + '</th>'
+    + '<th class="so-num">' + escapeHtml(t('浏览量')) + '</th>'
+    + '<th class="so-num">' + escapeHtml(t('独立访客')) + '</th>'
+    + '<th class="so-spark-h">' + escapeHtml(t('趋势（PV / UV）')) + '</th>'
+    + '</tr></thead><tbody>';
+  for(var k=0;k<sites.length;k++){
+    var s = sites[k];
+    var cur = (s.site === currentSite);
+    var tp = compactTrend(s.trend, 60), tu = compactTrend(s.trend_uv, 60);
+    h += '<tr class="so-row' + (cur ? ' cur' : '') + '" data-act="pick-site" data-a1="' + escapeHtml(s.site) + '" title="' + escapeHtml(t('点击切换到该站点')) + '">'
+      + '<td><span class="so-name">' + escapeHtml(s.site) + '</span>'
+      + (s.label ? '<span class="so-label">' + escapeHtml(s.label) + '</span>' : '')
+      + '</td>'
+      + '<td class="so-num">' + escapeHtml(String(s.pv)) + '</td>'
+      + '<td class="so-num">' + escapeHtml(String(s.uv)) + '</td>'
+      + '<td class="so-spark-c"><svg class="so-spark" viewBox="0 0 140 26" width="140" height="26" aria-hidden="true" focusable="false">'
+      + '<polyline class="uv" points="' + sparkPolyline(tu, maxTv, 140, 26) + '"/>'
+      + '<polyline class="pv" points="' + sparkPolyline(tp, maxTv, 140, 26) + '"/>'
+      + '</svg></td>'
+      + '</tr>';
+  }
+  h += '</tbody></table>';
+  wrap.innerHTML = h;
+}
+function loadSitesOverview(){
+  if(!currentSite) return;
+  var seq = nextSeq('sitesOverview');
+  fetch(apiUrl('/api/sites/overview?' + getRangeParams().replace(/^&/, '')))
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if(seq !== _reqSeq.sitesOverview) return;
+      safeCall(function(){
+        if(!res || !res.status) return;
+        window.__sitesOverview = res.data;
+        renderSitesOverview(res.data);
+      });
+    })
+    .catch(function(e){ console.error(e); });
+}
+function pickSite(site){
+  if(!site || site === currentSite) return;
+  var sel = document.getElementById('selSite');
+  if(!sel) return;
+  var found = false;
+  for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value === site){ found = true; break; } }
+  if(!found){ var o=document.createElement('option'); o.value = site; o.textContent = site; sel.appendChild(o); }
+  sel.value = site;
+  onSiteChange();
 }
 
 function renderOverview(d){

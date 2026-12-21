@@ -26,6 +26,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 - **Time ranges**: Last 1 day / 7 days / 30 days, aggregated by day.
 - **Site management**: Manually add sites; auto-generates the instrumentation snippet that already includes the per-site deploy token, one-click copy; supports deregistering (preserves already-collected events).
 - **Settings center (standalone page `/settings`)**: manage sites and embed codes, deploy tokens, retention / timezone / lead-visitor rules, data compliance (CSV export switch, per-visitor deletion), blocked visitors, users and account security in one place; reachable from the gear button and the avatar menu.
+- **All-sites overview**: the Overview tab lists every site with pageviews (PV), unique visitors (UV) and a PV/UV sparkline for the current range; click any row to switch to that site.
 - **SQLite event storage**, aggregated queries by day, single file easy to back up.
 - **Public reporting endpoint** (`/api/event`, CORS open); dashboard and query APIs are protected by **account login (v1.5.0+, admin / viewer roles)**.
 - **Anti-fraud**: Automatically filters `navigator.webdriver` and known crawler UAs.
@@ -649,6 +650,7 @@ Geographic distribution depends on the MaxMind GeoLite2 database and is **disabl
 | `GET  /api/me` | none | Current user `{user:{username,role}}`; 401 when not signed in |
 | `GET  /api/sites` | login | Site list (manual registration ∪ event-discovered, deduplicated) |
 | `GET  /api/stats?site=&days=` | login | Aggregated stats |
+| `GET  /api/sites/overview?range=` | login | All-sites overview: PV / UV and bucketed trend per site for the current range |
 | `GET  /api/recent?site=&limit=` | login | Recent events (real-time monitoring) |
 | `GET  /api/visitors?site=&days=&source=&refdomain=&inquiry=` | login | Visitor details (with suspect / inquiry counts; filterable by source, referrer domain, inquiry) |
 | `GET  /api/months?site=` | login | List of months with data for the site (dashboard month switch) |
@@ -730,7 +732,7 @@ See [PRIVACY.md](PRIVACY.md) for the full data inventory and an operator checkli
 
 - **Compliance switches**: DNT / Global Privacy Control respected by default; `data-require-consent="true"` gives "no reporting before consent"; `window.ssaOptOut()` lets a visitor opt out; tracking cookies get `Secure` under HTTPS.
 - **Retention & deletion**: events and blocked-visitor records are purged per retention period (default 720 days, configurable **7–3650**); logs only keep an 8-char hash of visitor IDs; deleting a site removes all its events; **Data compliance → Delete visitor data** (admin, DSR) hard-deletes all events and the block record of one visitor.
-- **CSV export (off by default, opt-in)**: after an admin ticks and saves “⑥ Data compliance” in Site management, export buttons appear on the Visitors / Overview tabs (`/api/export`, `type=visitors|daily`); the API returns 403 while the switch is off. Files carry a UTF-8 BOM and guard formula injection for cells starting with `= + - @`.
+- **CSV export (off by default, opt-in)**: after an admin ticks and saves “Data compliance” in the Settings center, export buttons appear on the Visitors / Overview tabs (`/api/export`, `type=visitors|daily`); the API returns 403 while the switch is off. Files carry a UTF-8 BOM and guard formula injection for cells starting with `= + - @`. For multi-day ranges `daily` exports one row per day (header `Date`); for single-day / ≤48h ranges it exports hourly buckets (header `Time`, first column `YYYY-MM-DD HH:00`).
 - **Reverse-proxy logs**: the app writes no access log, but Nginx etc. still log IP + URI; disable `access_log` on the analytics vhost if that matters (PRIVACY.md has a ready-to-use snippet).
 - **Third parties**: nothing is sent anywhere; GeoIP, ECharts and the world map are all local; no cross-border transfer in self-hosted setups.
 

@@ -28,6 +28,7 @@
 - **时间范围**：近 1 天 / 近 7 天 / 近 30 天，按天聚合。
 - **站点管理**：手动添加站点，自动生成已含部署令牌的埋点代码，一键复制；支持删除站点（含其全部数据）。
 - **设置中心（独立页面 `/settings`）**：集中管理站点与埋点代码、部署令牌、数据保留 / 时区 / 潜在目标访客规则、数据合规（CSV 导出开关、按访客删除）、屏蔽访客、用户管理与账户安全；看板顶栏 ⚙ 与头像菜单可直达。
+- **多站点数据一览**：概览页按当前时间区间列出各站点的浏览量（PV）、独立访客（UV）与 PV/UV 迷你趋势，点击任意行即可切换到该站点。
 - **SQLite 事件存储**，按天聚合查询，单文件易备份。
 - **公开上报端点**（`/api/event`，CORS 开放）；看板与查询接口**账号登录鉴权**（v1.5.0 起，admin / viewer 权限分级）。
 - **反作弊**：自动剔除 `navigator.webdriver` 与已知爬虫 UA。
@@ -664,6 +665,7 @@ sa-console rollback <tag>          # 例如 sa-console rollback v1.2.0
 | `GET  /api/me` | 无 | 查询当前登录用户 `{user:{username,role}}`；未登录返回 401 |
 | `GET  /api/sites` | 登录 | 站点列表（手动注册 ∪ 事件发现，去重） |
 | `GET  /api/stats?site=&days=` | 登录 | 聚合统计 |
+| `GET  /api/sites/overview?range=` | 登录 | 多站点数据一览：各站点当前区间 PV / UV 与分桶趋势 |
 | `GET  /api/recent?site=&limit=` | 登录 | 最近事件（实时监控） |
 | `GET  /api/visitors?site=&days=&source=&refdomain=&inquiry=` | 登录 | 访客明细（含可疑 / 询盘计数，可按来源、引荐域、询盘筛选） |
 | `GET  /api/months?site=` | 登录 | 该站点有数据的月份列表（面板按月切换） |
@@ -745,7 +747,7 @@ sa-console rollback <tag>          # 例如 sa-console rollback v1.2.0
 
 - **合规开关**：默认尊重 Do Not Track / Global Privacy Control；`data-require-consent="true"` 可实现「同意前不上报」；`window.ssaOptOut()` 提供访客退出；HTTPS 下统计 Cookie 自动带 `Secure`。
 - **保留与删除**：事件与屏蔽记录按保留期自动清理（默认 720 天，可设 **7–3650** 天）；日志仅记录哈希后的访客标识前 8 位；删除站点会清空该站点全部事件；**数据合规 → 按访客删除数据**（管理员，DSR）可硬删除某访客全部事件与屏蔽记录。
-- **CSV 导出（默认关闭，按需开启）**：管理员在「站点管理 → ⑥ 数据合规」勾选并保存后，访客页 / 概览页出现导出按钮（`/api/export`，支持 `type=visitors|daily`）；关闭时接口返回 403。导出文件带 UTF-8 BOM，并对 `= + - @` 开头单元格做防公式注入处理。
+- **CSV 导出（默认关闭，按需开启）**：管理员在「设置中心 → 数据合规」勾选并保存后，访客页 / 概览页出现导出按钮（`/api/export`，支持 `type=visitors|daily`）；关闭时接口返回 403。导出文件带 UTF-8 BOM，并对 `= + - @` 开头单元格做防公式注入处理。`daily` 在多日区间按日汇总（表头 `日期(Date)`），在单日 / ≤48 小时区间按小时分时导出（表头 `时间(Time)`，首列为 `YYYY-MM-DD HH:00`）。
 - **反向代理日志**：应用不写访问日志，但 Nginx 等反代会记录 IP + URI；对隐私敏感请在统计域名 vhost 关闭 `access_log`（PRIVACY.md 给出现成片段）。
 - **第三方**：不向任何第三方发送数据；GeoIP、ECharts、地图数据全部本地文件；自托管场景无跨境传输。
 
