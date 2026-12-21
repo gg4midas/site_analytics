@@ -121,7 +121,16 @@ def main():
         check('overview_fold_subdomains', 'example.com' in sites and sites['example.com']['pv'] == 3 and sites['example.com']['uv'] == 2, sites.get('example.com'))
         check('overview_other_site', 'other.org' in sites and sites['other.org']['pv'] == 1 and sites['other.org']['uv'] == 1, sites.get('other.org'))
         check('overview_no_www_key', 'www.example.com' not in sites and 'blog.example.com' not in sites)
-        check('overview_sorted_pv_desc', [s['site'] for s in d['sites']][0] == 'example.com', [s['site'] for s in d['sites']])
+        # v1.9.13：首屏站点顺序跟随设置中心「站点与埋点」排序（不再按 PV 降序重排）
+        c, raw = req('/api/site/reorder', 'POST', {'order': ['other.org', 'example.com']})
+        check('reorder_api_ok', c == 200 and (json.loads(raw).get('status') is True), raw[:80])
+        c, raw = req('/api/sites/overview?range=today')
+        d2 = json.loads(raw).get('data') or {}
+        check('overview_order_follows_settings', [x['site'] for x in d2.get('sites', [])] == ['other.org', 'example.com'],
+              [x['site'] for x in d2.get('sites', [])])
+        check('overview_other_pv_still_right', d2.get('sites') and d2['sites'][0]['pv'] == 1 and d2['sites'][1]['pv'] == 3,
+              [x['pv'] for x in d2.get('sites', [])])
+        d = d2
         ex = sites.get('example.com') or {}
         # v1.9.10 新字段：summary 四个窗口 + 每站 today/yesterday/last7/bounce
         sm = d.get('summary') or {}

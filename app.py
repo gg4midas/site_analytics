@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.12"
+VERSION = "1.9.13"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -2654,7 +2654,7 @@ class StatEngine(object):
             pv, uv, sess, bounced = a
             return {'pv': pv, 'uv': uv, 'bounce': round(100.0 * bounced / sess, 1) if sess else 0}
 
-        items.sort(key=lambda x: (-x['pv'], -x['uv'], x['site']))
+        # 顺序与设置中心「站点与埋点」列表一致（list_sites 已按用户自定义顺序排序；不再按 PV 重排）
         return {'range_label': range_label, 'granularity': granularity,
                 'bucket_labels': [lbl for _, lbl in buckets],
                 'summary': {'range': pack(acc['cur']), 'today': pack(acc['today']),
