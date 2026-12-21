@@ -38,14 +38,23 @@ def main():
     appjs = open(os.path.join(ROOT, 'static', 'app.js'), encoding='utf-8').read()
     i18n = open(os.path.join(ROOT, 'static', 'i18n.js'), encoding='utf-8').read()
     css = open(os.path.join(ROOT, 'static', 'style.css'), encoding='utf-8').read()
-    check('html_overview_card', 'id="sitesOverviewCard"' in html and 'id="sitesOverview"' in html)
-    check('html_in_overview_tab', html.index('id="sitesOverviewCard"') < html.index('id="tab-visitors"'))
-    for fn in ('loadSitesOverview', 'renderSitesOverview', 'pickSite', "case 'pick-site'"):
+    check('html_home_view', 'id="homeView"' in html and 'id="sitesOverview"' in html)
+    check('html_home_before_tabs', html.index('id="homeView"') < html.index('id="tab-overview"'))
+    check('html_no_overview_card_in_tab', 'sitesOverviewCard' not in html and html.count('id="sitesOverview"') == 1)
+    check('html_back_all', 'id="btnAllSites"' in html and 'data-act="all-sites"' in html)
+    check('html_nav_home', 'id="navHome"' in html and 'id="navLeft"' in html)
+    check('html_body_home_default', '<body class="mode-home">' in html)
+    for fn in ('loadSitesOverview', 'renderSitesOverview', 'pickSite', "case 'pick-site'",
+               'enterHome', 'enterSite', 'routeFromHash', 'parseHash', 'hashForSite', 'goHome'):
         check('js_has_' + fn, fn in appjs)
-    check('js_calls_overview_load', "if(currentTab==='overview'){ loadSitesOverview(); }" in appjs)
-    for k in ('多站点数据一览', '合计', '报告', '当前', '暂无站点数据', '点击切换到该站点'):
+    check('js_hashchange', "addEventListener('hashchange'" in appjs)
+    check('js_update_hash_for_tab', 'updateHashForTab(tab);' in appjs)
+    for k in ('你的网站', '所有站点', '返回所有站点', '选择一个站点查看详情', '站点与埋点设置',
+              '合计', '报告', '当前', '暂无站点数据', '点击切换到该站点'):
         check('i18n_' + k, ("'%s'" % k) in i18n or ('"%s"' % k) in i18n)
     check('css_so_rules', '.so-summary' in css and '.so-site' in css and '.so-trend' in css and '.so-site.cur' in css)
+    check('css_two_level_nav', '.back-all' in css and 'body.mode-site .back-all{display:inline-flex}' in css
+          and 'body.mode-home #sitePicker{display:none}' in css and 'body.mode-home #homeView{display:block}' in css)
 
     # 1) 起服务（--create-admin 会创建后退出，需分两步）
     port = free_port()

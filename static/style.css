@@ -550,3 +550,26 @@ body::after{background-image:
   .so-mid{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
   .so-mid .so-mid-h{margin-right:4px}
 }
+
+/* ==================== v1.9.11 两级导航：首屏「你的网站」 / 站点详情 ==================== */
+#brandHome{cursor:pointer}
+.back-all{display:none;align-items:center;gap:6px;background:var(--panel2-glass);color:var(--muted);border:1px solid var(--border);border-radius:var(--radius);padding:0 12px;height:var(--ctrl-h);font-size:12.5px;cursor:pointer;font-family:inherit;transition:border-color var(--t-fast),color var(--t-fast)}
+.back-all:hover{color:var(--text);border-color:var(--border2)}
+.back-all .back-arrow{font-size:14px;line-height:1}
+body.mode-site .back-all{display:inline-flex}
+body.mode-home #sitePicker{display:none}
+.nav-home{display:none;align-items:center;gap:10px;padding:11px 12px;flex:1;min-width:0}
+.nav-home-dot{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 0 10px var(--glow-accent);flex:0 0 auto}
+.nav-home-title{font-size:13px;font-weight:600;color:var(--text)}
+.nav-home-sub{font-size:11.5px;color:var(--muted)}
+body.mode-home .nav-home{display:flex}
+body.mode-home #nav .nav-left{display:none}
+.home-view{display:none}
+body.mode-home #homeView{display:block}
+body.mode-home [id^="tab-"]{display:none !important}
+.home-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:2px 0 12px;padding:0 2px}
+.home-title{margin:0;font-size:20px;font-weight:700;letter-spacing:.2px;color:var(--text)}
+.home-head-l .so-sub{margin-top:4px}
+.home-head-r{display:flex;gap:8px;align-items:center}
+.home-card{padding:14px 16px 6px}
+@media(max-width:760px){.home-title{font-size:17px}}

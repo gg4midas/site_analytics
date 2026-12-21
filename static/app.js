@@ -51,10 +51,15 @@ function switchLang(lang){
   var og = document.querySelector('#selRange optgroup');
   if(og) og.label = t('月份');
   // 工具栏时间下拉与实时粒度下拉需在切换语言后重建/重译
-  if(currentSite){ initRangeSelector(); }
-  if(currentTab==='realtime'){ loadRecent(true); }
-  else if(currentSite){ loadData(); }
-  else { loadSites(); }
+  if(currentView === 'home' || !currentSite){
+    initRangeSelector();
+    if(window.__sitesOverview) renderSitesOverview(window.__sitesOverview);
+    loadSitesOverview();
+  } else {
+    initRangeSelector();
+    if(currentTab==='realtime'){ loadRecent(true); }
+    else { loadData(); }
+  }
   applyThemeAttr();
   updateRefreshIndicator();   // 状态点 title 随语言重译（applyI18n 会先写回未暂停文案）
   populateVisitorSourceFilter();
@@ -104,8 +109,10 @@ function toggleTheme(){
   applyThemeAttr();
   moveNavIsland();
   disposeAllCharts();   // v1.7.1：echarts 主题绑定于 init，切主题必须重建实例
-  loadData();
-  if(currentTab==='realtime') loadRecent(true);
+  if(currentView === 'site' && currentSite){
+    loadData();
+    if(currentTab==='realtime') loadRecent(true);
+  }
 }
 var BASE = (function(){
   var p = location.pathname;
@@ -124,6 +131,9 @@ var currentRange = 'today';
 var customRangeStart = '';
 var customRangeEnd = '';
 var currentTab = 'overview';
+var currentView = 'home';   // 'home' = 首屏「你的网站」多站点预览；'site' = 站点详情
+var homeTimer = null;       // 首屏预览自动刷新（60s）
+var allSitesList = [];      // /api/sites 结果缓存（路由校验/兜底）
 var charts = {};
 var worldMapLoaded = false;
 var visitorTimer = null;
@@ -161,6 +171,8 @@ document.addEventListener('click', function(e){
     case 'settings': closeUserMenu(); location.href = apiUrl('/settings'); break;
     case 'account': closeUserMenu(); location.href = apiUrl('/settings#account'); break;
     case 'pick-site': pickSite(a1, a2); break;
+    case 'all-sites': goHome(); break;
+    case 'go-settings-sites': location.href = apiUrl('/settings#sites'); break;
     case 'logout': closeUserMenu(); logout(); break;
     case 'tab': switchTab(a1); break;
     case 'blocked-note': toggleBlockedNote(); break;
@@ -414,23 +426,119 @@ function loadSites(){
     .then(function(res){
       safeCall(function(){
         if(res.status && res.sites && res.sites.length){
+          allSitesList = res.sites.slice();
           var opts='';
           for(var i=0;i<res.sites.length;i++){ var sn=escapeHtml(res.sites[i]); opts+='<option value="'+sn+'">'+sn+'</option>'; }
           document.getElementById('selSite').innerHTML = opts;
-          currentSite = res.sites[0];
-          initRangeSelector();
           setTip('');
-          // 首屏必须走 switchTab：三个自动刷新定时器只在 switchTab 里创建，
-          // 直接 loadData() 会让看板永远停在首屏快照（刷新指示器却显示「自动刷新中」）。
-          switchTab(currentTab);
+          // v1.9.11：首屏默认是「你的网站」多站点预览；URL hash 带 site= 时直接进站点详情
+          routeFromHash(true);
         } else {
-          var msg = res.error || res.msg || t('未获取到站点');
+          allSitesList = [];
+          document.getElementById('selSite').innerHTML = '';
+          enterHome(true);
           setTip(t('暂无站点数据。请先在被统计网页中嵌入 tracker.js 埋点脚本，产生真实访问事件后数据会自动刷新。'));
         }
       });
     })
     .catch(function(e){ setTip(t('获取站点失败：')+e); });
 }
+
+/* ---------------- 两级导航：首屏「你的网站」↔ 站点详情（hash 路由） ----------------
+   首屏 /#sites 或 #  → 多站点数据预览（仅汇总栏 + 站点列表，无页签）
+   详情 /#site=<name>&tab=<tab> → 具体站点详情（可见页签、返回按钮、站点选择器） */
+function parseHash(){
+  var h = (location.hash || '').replace(/^#/, '');
+  if(!h || h === 'sites' || h === '/') return { view: 'home' };
+  var out = {};
+  var parts = h.split('&');
+  for(var i=0;i<parts.length;i++){
+    var kv = parts[i].split('=');
+    if(kv.length === 2) out[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1].replace(/\+/g, ' '));
+  }
+  if(out.site) return { view: 'site', site: out.site, tab: out.tab || 'overview' };
+  return { view: 'home' };
+}
+function hashForSite(site, tab){
+  return '#site=' + encodeURIComponent(site) + '&tab=' + encodeURIComponent(tab || 'overview');
+}
+function siteKnown(site){
+  if(!site) return false;
+  for(var i=0;i<allSitesList.length;i++){ if(allSitesList[i] === site) return true; }
+  return false;
+}
+function stopSiteTimers(){
+  if(liveTimer){ clearInterval(liveTimer); liveTimer = null; }
+  if(visitorTimer){ clearInterval(visitorTimer); visitorTimer = null; }
+  if(dashTimer){ clearInterval(dashTimer); dashTimer = null; }
+}
+function stopHomeTimer(){
+  if(homeTimer){ clearInterval(homeTimer); homeTimer = null; }
+}
+function replaceHash(h){
+  try{ history.replaceState(null, '', location.pathname + location.search + h); }
+  catch(e){ location.hash = h; }
+}
+function updateHashForTab(tab){
+  if(currentView !== 'site' || !currentSite) return;
+  var target = hashForSite(currentSite, tab);
+  if(location.hash !== target) replaceHash(target);
+}
+function enterHome(initial){
+  currentView = 'home';
+  currentSite = '';
+  document.body.classList.add('mode-home');
+  document.body.classList.remove('mode-site');
+  stopSiteTimers();
+  var secs = document.querySelectorAll('[id^="tab-"]');
+  for(var i=0;i<secs.length;i++) secs[i].style.display = 'none';
+  setLoading(false);
+  if(location.hash !== '#sites') replaceHash('#sites');
+  initRangeSelector();
+  loadSitesOverview();
+  stopHomeTimer();
+  homeTimer = setInterval(function(){
+    if(currentView === 'home' && !autoRefreshPaused) loadSitesOverview();
+  }, 60000);
+  setTip('');
+  moveNavIsland();
+}
+function enterSite(site, tab, initial){
+  if(!site){ enterHome(initial); return; }
+  var sel = document.getElementById('selSite');
+  if(sel){
+    var found = false;
+    for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value === site){ found = true; break; } }
+    if(!found){ var o = document.createElement('option'); o.value = site; o.textContent = site; sel.appendChild(o); }
+    sel.value = site;
+  }
+  var changed = (currentView !== 'site' || currentSite !== site);
+  currentView = 'site';
+  currentSite = site;
+  document.body.classList.remove('mode-home');
+  document.body.classList.add('mode-site');
+  stopHomeTimer();
+  if(changed){
+    expandedVisitors = {}; checkAutoRefreshPause();
+    initRangeSelector();
+  }
+  switchTab(tab || 'overview');
+}
+function routeFromHash(initial){
+  var r = parseHash();
+  if(r.view === 'site' && r.site){
+    if(siteKnown(r.site)){ enterSite(r.site, r.tab || 'overview', initial); return; }
+    if(initial && allSitesList.length){ enterSite(allSitesList[0], r.tab || 'overview', initial); return; }
+  }
+  enterHome(initial);
+}
+function goHome(){
+  if(currentView === 'home') return;
+  closeUserMenu();
+  if(location.hash === '#sites'){ enterHome(false); }
+  else { location.hash = '#sites'; }   // 触发 hashchange -> routeFromHash -> enterHome
+}
+window.addEventListener('hashchange', function(){ safeCall(function(){ routeFromHash(false); }); });
 
 /* 窄屏（≤760px）时间范围用短标签，保证顶栏主控 + 工具条同排（v1.8） */
 var NARROW_MQ = (window.matchMedia ? window.matchMedia('(max-width:760px)') : null);
@@ -531,6 +639,7 @@ function onRangeChange(){
   }
   showCustomRangePanel(false);
   currentRange = val;
+  if(currentView === 'home'){ loadSitesOverview(); return; }
   loadData();
 }
 
@@ -538,6 +647,7 @@ function onSiteChange(){
   currentSite = document.getElementById('selSite').value;
   expandedVisitors = {}; checkAutoRefreshPause();
   initRangeSelector();
+  updateHashForTab(currentTab);
   loadData();
 }
 
@@ -577,7 +687,7 @@ function applyCustomRange(){
   customRangeStart = r.start; customRangeEnd = r.end;
   currentRange = r.value;
   showCustomRangePanel(true);
-  loadData();
+  if(currentView === 'home'){ loadSitesOverview(); } else { loadData(); }
 }
 
 function getRangeParams(){
@@ -586,7 +696,6 @@ function getRangeParams(){
 
 function loadData(only, fresh){
   if(!currentSite){ return; }
-  if(currentTab==='overview'){ loadSitesOverview(); }
   setLoading(true);
   setTip(t('正在加载统计数据…'));
   // fresh 仅由「手动刷新」传入：绕过后端 STATS_CACHE_TTL 重新聚合。
@@ -656,6 +765,7 @@ function manualRefresh(){
     if(left>0){ setTimeout(function(){ btn.classList.remove('spinning'); }, left); }
     else { btn.classList.remove('spinning'); }
   }
+  if(currentView === 'home'){ loadSitesOverview(); done(); return; }
   if(currentTab==='realtime'){ loadRecent(true); done(); }
   else if(currentTab==='visitors'){ loadVisitors(); done(); }
   // 统计类页签手动刷新时强制穿透后端缓存；实时/访客页走各自接口，不受 stats 缓存影响
@@ -792,7 +902,7 @@ function renderSitesOverview(d){
   var wrap = document.getElementById('sitesOverview');
   if(!wrap) return;
   var sub = document.getElementById('sitesOverviewSub');
-  if(sub) sub.textContent = t('各站点在当前区间（{r}）的浏览量 / 独立访客 / 跳出率，点击站点切换', {r: rangeLabelText((d && d.range_label) || '')});
+  if(sub) sub.textContent = t('各站点在当前区间（{r}）的浏览量 / 独立访客 / 跳出率，点击站点查看详情', {r: rangeLabelText((d && d.range_label) || '')});
   var sites = (d && d.sites) || [];
   if(!sites.length){
     wrap.innerHTML = '<div class="empty">' + escapeHtml(t('暂无站点数据')) + '</div>';
@@ -844,7 +954,6 @@ function renderSitesOverview(d){
   wrap.innerHTML = h;
 }
 function loadSitesOverview(){
-  if(!currentSite) return;
   var seq = nextSeq('sitesOverview');
   fetch(apiUrl('/api/sites/overview?' + getRangeParams().replace(/^&/, '')))
     .then(function(r){ return r.json(); })
@@ -860,24 +969,9 @@ function loadSitesOverview(){
 }
 function pickSite(site, tab){
   if(!site) return;
-  var sel = document.getElementById('selSite');
-  if(sel){
-    var found = false;
-    for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value === site){ found = true; break; } }
-    if(!found){ var o=document.createElement('option'); o.value = site; o.textContent = site; sel.appendChild(o); }
-    sel.value = site;
-  }
-  if(tab && tab !== 'overview'){
-    if(site !== currentSite || currentTab !== tab){
-      currentSite = site;
-      expandedVisitors = {}; checkAutoRefreshPause();
-      if(sel) initRangeSelector();
-      switchTab(tab);
-    }
-    return;
-  }
-  if(site === currentSite && currentTab === 'overview') return;
-  if(sel) onSiteChange();
+  var target = hashForSite(site, tab || 'overview');
+  if(location.hash === target){ routeFromHash(false); return; }
+  location.hash = target;   // hashchange -> routeFromHash -> enterSite
 }
 
 function renderOverview(d){
@@ -1811,6 +1905,7 @@ function switchTab(tab){
     loadData(tab);
     dashTimer=setInterval(function(){ if(!autoRefreshPaused) loadData(currentTab); }, 60000);
   }
+  updateHashForTab(tab);
 }
 function checkAutoRefreshPause(){
   // 展开任意访客详情，或任一弹窗打开时暂停自动刷新（原来只检查 siteModal）
