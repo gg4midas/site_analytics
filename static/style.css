@@ -558,12 +558,7 @@ body::after{background-image:
 .back-all .back-arrow{font-size:14px;line-height:1}
 body.mode-site .back-all{display:inline-flex}
 body.mode-home #sitePicker{display:none}
-.nav-home{display:none;align-items:center;gap:10px;padding:11px 12px;flex:1;min-width:0}
-.nav-home-dot{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 0 10px var(--glow-accent);flex:0 0 auto}
-.nav-home-title{font-size:13px;font-weight:600;color:var(--text)}
-.nav-home-sub{font-size:11.5px;color:var(--muted)}
-body.mode-home .nav-home{display:flex}
-body.mode-home #nav .nav-left{display:none}
+body.mode-home #nav{display:none}
 .home-view{display:none}
 body.mode-home #homeView{display:block}
 body.mode-home [id^="tab-"]{display:none !important}

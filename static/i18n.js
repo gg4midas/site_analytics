@@ -281,7 +281,6 @@ var I18N_EN = {
 "你的网站":"Your Websites",
 "所有站点":"All Sites",
 "返回所有站点":"Back to all sites",
-"选择一个站点查看详情":"Select a site to view details",
 "站点与埋点设置":"Sites & Tracking",
 "合计":"Total",
 "报告":"Report",
