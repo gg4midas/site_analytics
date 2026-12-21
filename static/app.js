@@ -160,7 +160,7 @@ document.addEventListener('click', function(e){
     case 'usermenu': toggleUserMenu(e); break;
     case 'settings': closeUserMenu(); location.href = apiUrl('/settings'); break;
     case 'account': closeUserMenu(); location.href = apiUrl('/settings#account'); break;
-    case 'pick-site': pickSite(a1); break;
+    case 'pick-site': pickSite(a1, a2); break;
     case 'logout': closeUserMenu(); logout(); break;
     case 'tab': switchTab(a1); break;
     case 'blocked-note': toggleBlockedNote(); break;
@@ -696,40 +696,7 @@ function tickHudClock(){
   if(el) el.textContent=new Date().toTimeString().slice(0,8);
 }
 
-/* ---------------- 多站点数据一览（概览页） ---------------- */
-function compactTrend(arr, maxPts){
-  arr = arr || [];
-  if(arr.length <= maxPts) return arr.slice();
-  var out = [], step = arr.length / maxPts;
-  for(var i=0;i<maxPts;i++){
-    var a = Math.floor(i*step), b = Math.floor((i+1)*step);
-    if(b <= a) b = a + 1;
-    var s = 0;
-    for(var j=a;j<b && j<arr.length;j++){ s += (arr[j] || 0); }
-    out.push(s);
-  }
-  return out;
-}
-function sparkPolyline(arr, maxV, w, h){
-  var n = arr.length;
-  if(!n) return '';
-  function yOf(v){
-    if(maxV <= 0) return h - 1;
-    var y = (h - 1) - (v / maxV) * (h - 2);
-    if(y < 1) y = 1;
-    if(y > h - 1) y = h - 1;
-    return y;
-  }
-  if(n === 1){
-    var yy = yOf(arr[0]).toFixed(1);
-    return '0,' + yy + ' ' + w + ',' + yy;
-  }
-  var pts = [];
-  for(var i=0;i<n;i++){
-    pts.push((i * (w / (n - 1))).toFixed(1) + ',' + yOf(arr[i]).toFixed(1));
-  }
-  return pts.join(' ');
-}
+/* ---------------- 多站点数据一览（概览页，Clicky 风格） ---------------- */
 function rangeLabelText(rl){
   rl = rl || '';
   if(SA_LANG !== 'en') return rl;
@@ -744,45 +711,136 @@ function rangeLabelText(rl){
   if(m) return m[1] + ' ~ ' + m[2];
   return rl;
 }
+function fmtPct(v){
+  var n = Math.round((Number(v) || 0) * 10) / 10;
+  return n + '%';
+}
+function soStatHtml(num, lab){
+  return '<div class="so-stat"><b>' + escapeHtml(String(num)) + '</b><span>' + escapeHtml(t(lab)) + '</span></div>';
+}
+function soStatsBlock(obj){
+  obj = obj || {};
+  return soStatHtml(obj.uv || 0, '独立访客')
+       + soStatHtml(obj.pv || 0, '浏览量')
+       + soStatHtml(fmtPct(obj.bounce), '跳出率');
+}
+function shortBucketLabel(lbl, hourly){
+  if(!lbl) return '';
+  if(hourly){
+    // 'YYYY-MM-DD HH:00' → 'HH:00'
+    return lbl.length >= 16 ? lbl.slice(11, 16) : lbl;
+  }
+  return lbl.length >= 10 ? lbl.slice(5) : lbl;
+}
+function buildTrendSvg(pvArr, uvArr, maxV){
+  var W = 520, H = 64, padT = 4, padB = 4;
+  function yOf(v){
+    if(maxV <= 0) return H - padB;
+    var y = (H - padB) - ((v || 0) / maxV) * (H - padT - padB);
+    if(y < padT) y = padT;
+    if(y > H - padB) y = H - padB;
+    return y;
+  }
+  function pts(arr){
+    arr = arr || [];
+    var m = arr.length;
+    if(!m) return [];
+    if(m === 1) return [[0, yOf(arr[0])], [W, yOf(arr[0])]];
+    var out = [];
+    for(var i=0;i<m;i++){ out.push([i * W / (m - 1), yOf(arr[i])]); }
+    return out;
+  }
+  function poly(points){
+    return points.map(function(p){ return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
+  }
+  var pp = pts(pvArr), up = pts(uvArr);
+  var area = '';
+  if(pp.length){
+    area = 'M' + pp.map(function(p){ return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' L')
+         + ' L' + W + ',' + (H - padB) + ' L0,' + (H - padB) + ' Z';
+  }
+  var grid = '';
+  for(var g=1; g<=2; g++){
+    var gy = padT + (H - padT - padB) * g / 3;
+    grid += '<line class="so-grid" x1="0" y1="' + gy.toFixed(1) + '" x2="' + W + '" y2="' + gy.toFixed(1) + '"/>';
+  }
+  return '<svg class="so-trend" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
+    + grid
+    + (area ? '<path class="so-area" d="' + area + '"/>' : '')
+    + (up.length ? '<polyline class="so-line-uv" points="' + poly(up) + '"/>' : '')
+    + (pp.length ? '<polyline class="so-line-pv" points="' + poly(pp) + '"/>' : '')
+    + '</svg>';
+}
+function buildAxisHtml(labels, hourly){
+  var n = labels.length;
+  if(!n) return '';
+  if(n === 1) return '<span style="left:0">' + escapeHtml(shortBucketLabel(labels[0], hourly)) + '</span>';
+  var want = Math.min(5, n);
+  var uniq = [];
+  for(var i=0;i<want;i++){
+    var idx = Math.round(i * (n - 1) / (want - 1));
+    if(uniq.indexOf(idx) < 0) uniq.push(idx);
+  }
+  var out = '';
+  for(var j=0;j<uniq.length;j++){
+    var pct = uniq.length > 1 ? (j * 100 / (uniq.length - 1)) : 0;
+    out += '<span style="left:' + pct.toFixed(1) + '%">' + escapeHtml(shortBucketLabel(labels[uniq[j]], hourly)) + '</span>';
+  }
+  return out;
+}
 function renderSitesOverview(d){
   var wrap = document.getElementById('sitesOverview');
   if(!wrap) return;
   var sub = document.getElementById('sitesOverviewSub');
-  if(sub) sub.textContent = t('各站点在当前区间（{r}）的浏览量 / 独立访客对比，点击行切换站点', {r: rangeLabelText((d && d.range_label) || '')});
+  if(sub) sub.textContent = t('各站点在当前区间（{r}）的浏览量 / 独立访客 / 跳出率，点击站点切换', {r: rangeLabelText((d && d.range_label) || '')});
   var sites = (d && d.sites) || [];
   if(!sites.length){
     wrap.innerHTML = '<div class="empty">' + escapeHtml(t('暂无站点数据')) + '</div>';
     return;
   }
-  var maxTv = 0;
-  for(var i=0;i<sites.length;i++){
-    var tp0 = compactTrend(sites[i].trend, 60), tu0 = compactTrend(sites[i].trend_uv, 60);
-    for(var a=0;a<tp0.length;a++){ if(tp0[a] > maxTv) maxTv = tp0[a]; }
-    for(var b=0;b<tu0.length;b++){ if(tu0[b] > maxTv) maxTv = tu0[b]; }
+  var rl = rangeLabelText((d && d.range_label) || '');
+  var sm = (d && d.summary) || {};
+  var sums = [
+    ['合计', sm.range, rl],
+    ['今天', sm.today, ''],
+    ['昨天', sm.yesterday, ''],
+    ['过去7天', sm.last7, '']
+  ];
+  var h = '<div class="so-summary">';
+  for(var a=0;a<sums.length;a++){
+    h += '<div class="so-sum">'
+      + '<div class="so-sum-h">' + escapeHtml(t(sums[a][0]))
+      + (sums[a][2] ? '<span class="so-sum-range">' + escapeHtml(sums[a][2]) + '</span>' : '') + '</div>'
+      + soStatsBlock(sums[a][1]) + '</div>';
   }
-  var h = '<table class="so-table"><thead><tr>'
-    + '<th>' + escapeHtml(t('站点')) + '</th>'
-    + '<th class="so-num">' + escapeHtml(t('浏览量')) + '</th>'
-    + '<th class="so-num">' + escapeHtml(t('独立访客')) + '</th>'
-    + '<th class="so-spark-h">' + escapeHtml(t('趋势（PV / UV）')) + '</th>'
-    + '</tr></thead><tbody>';
+  h += '</div>';
+  var labels = (d && d.bucket_labels) || [];
+  var hourly = (d && d.granularity) === 'hour';
+  h += '<div class="so-list">';
   for(var k=0;k<sites.length;k++){
     var s = sites[k];
     var cur = (s.site === currentSite);
-    var tp = compactTrend(s.trend, 60), tu = compactTrend(s.trend_uv, 60);
-    h += '<tr class="so-row' + (cur ? ' cur' : '') + '" data-act="pick-site" data-a1="' + escapeHtml(s.site) + '" title="' + escapeHtml(t('点击切换到该站点')) + '">'
-      + '<td><span class="so-name">' + escapeHtml(s.site) + '</span>'
+    var pvArr = s.trend || [], uvArr = s.trend_uv || [];
+    var maxV = 0;
+    for(var x=0;x<pvArr.length;x++){ if(pvArr[x] > maxV) maxV = pvArr[x]; }
+    for(var y=0;y<uvArr.length;y++){ if(uvArr[y] > maxV) maxV = uvArr[y]; }
+    var siteAttr = escapeHtml(s.site);
+    h += '<div class="so-site' + (cur ? ' cur' : '') + '" data-act="pick-site" data-a1="' + siteAttr + '" data-a2="overview" title="' + escapeHtml(t('点击切换到该站点')) + '">'
+      + '<div class="so-main"><div class="so-site-name">' + escapeHtml(s.site)
       + (s.label ? '<span class="so-label">' + escapeHtml(s.label) + '</span>' : '')
-      + '</td>'
-      + '<td class="so-num">' + escapeHtml(String(s.pv)) + '</td>'
-      + '<td class="so-num">' + escapeHtml(String(s.uv)) + '</td>'
-      + '<td class="so-spark-c"><svg class="so-spark" viewBox="0 0 140 26" width="140" height="26" aria-hidden="true" focusable="false">'
-      + '<polyline class="uv" points="' + sparkPolyline(tu, maxTv, 140, 26) + '"/>'
-      + '<polyline class="pv" points="' + sparkPolyline(tp, maxTv, 140, 26) + '"/>'
-      + '</svg></td>'
-      + '</tr>';
+      + (cur ? '<span class="so-cur-badge">' + escapeHtml(t('当前')) + '</span>' : '')
+      + '</div><div class="so-acts">'
+      + '<button class="so-act" type="button" data-act="pick-site" data-a1="' + siteAttr + '" data-a2="overview">' + escapeHtml(t('报告')) + '</button>'
+      + '<button class="so-act" type="button" data-act="pick-site" data-a1="' + siteAttr + '" data-a2="realtime">' + escapeHtml(t('实时监控')) + '</button>'
+      + '</div></div>'
+      + '<div class="so-mid"><div class="so-mid-h">' + escapeHtml(rl) + '</div>'
+      + soStatsBlock({uv: s.uv, pv: s.pv, bounce: s.bounce}) + '</div>'
+      + '<div class="so-chart"><div class="so-legend"><span class="pv"><i></i>' + escapeHtml(t('浏览量')) + '</span><span class="uv"><i></i>' + escapeHtml(t('独立访客')) + '</span></div>'
+      + buildTrendSvg(pvArr, uvArr, maxV)
+      + '<div class="so-axis">' + buildAxisHtml(labels, hourly) + '</div></div>'
+      + '</div>';
   }
-  h += '</tbody></table>';
+  h += '</div>';
   wrap.innerHTML = h;
 }
 function loadSitesOverview(){
@@ -800,15 +858,26 @@ function loadSitesOverview(){
     })
     .catch(function(e){ console.error(e); });
 }
-function pickSite(site){
-  if(!site || site === currentSite) return;
+function pickSite(site, tab){
+  if(!site) return;
   var sel = document.getElementById('selSite');
-  if(!sel) return;
-  var found = false;
-  for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value === site){ found = true; break; } }
-  if(!found){ var o=document.createElement('option'); o.value = site; o.textContent = site; sel.appendChild(o); }
-  sel.value = site;
-  onSiteChange();
+  if(sel){
+    var found = false;
+    for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value === site){ found = true; break; } }
+    if(!found){ var o=document.createElement('option'); o.value = site; o.textContent = site; sel.appendChild(o); }
+    sel.value = site;
+  }
+  if(tab && tab !== 'overview'){
+    if(site !== currentSite || currentTab !== tab){
+      currentSite = site;
+      expandedVisitors = {}; checkAutoRefreshPause();
+      if(sel) initRangeSelector();
+      switchTab(tab);
+    }
+    return;
+  }
+  if(site === currentSite && currentTab === 'overview') return;
+  if(sel) onSiteChange();
 }
 
 function renderOverview(d){

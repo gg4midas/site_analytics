@@ -43,9 +43,9 @@ def main():
     for fn in ('loadSitesOverview', 'renderSitesOverview', 'pickSite', "case 'pick-site'"):
         check('js_has_' + fn, fn in appjs)
     check('js_calls_overview_load', "if(currentTab==='overview'){ loadSitesOverview(); }" in appjs)
-    for k in ('多站点数据一览', '趋势（PV / UV）', '暂无站点数据', '点击切换到该站点'):
+    for k in ('多站点数据一览', '合计', '报告', '当前', '暂无站点数据', '点击切换到该站点'):
         check('i18n_' + k, ("'%s'" % k) in i18n or ('"%s"' % k) in i18n)
-    check('css_so_rules', '.so-table' in css and '.so-spark' in css and '.so-row.cur' in css)
+    check('css_so_rules', '.so-summary' in css and '.so-site' in css and '.so-trend' in css and '.so-site.cur' in css)
 
     # 1) 起服务（--create-admin 会创建后退出，需分两步）
     port = free_port()
@@ -60,8 +60,13 @@ def main():
         assert wait_port(port), '服务未启动'
         db = os.path.join(datadir, 'events.db')
         now_bj = datetime.datetime.now(BJ)
-        t10 = int(now_bj.replace(hour=10, minute=5, second=0, microsecond=0).timestamp() * 1000)
-        t10b = t10 + 30 * 1000
+        hbase = now_bj.replace(minute=0, second=0, microsecond=0)
+        if (now_bj - hbase).total_seconds() < 6:
+            time.sleep(6)
+            now_bj = datetime.datetime.now(BJ)
+            hbase = now_bj.replace(minute=0, second=0, microsecond=0)
+        t10 = int(hbase.timestamp() * 1000) + 1000
+        t10b = t10 + 2000
         yday = int((now_bj - datetime.timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0).timestamp() * 1000)
         rows = [
             ('www.example.com', 'va', 'sa', t10, 'pageview', '/a'),
@@ -108,10 +113,21 @@ def main():
         check('overview_no_www_key', 'www.example.com' not in sites and 'blog.example.com' not in sites)
         check('overview_sorted_pv_desc', [s['site'] for s in d['sites']][0] == 'example.com', [s['site'] for s in d['sites']])
         ex = sites.get('example.com') or {}
+        # v1.9.10 新字段：summary 四个窗口 + 每站 today/yesterday/last7/bounce
+        sm = d.get('summary') or {}
+        check('overview_summary_keys', all(k in sm for k in ('range', 'today', 'yesterday', 'last7')), list(sm.keys()))
+        check('overview_summary_range', (sm.get('range') or {}).get('pv') == 4 and (sm.get('range') or {}).get('uv') == 3,
+              sm.get('range'))
+        check('overview_summary_today', (sm.get('today') or {}).get('pv') == 4 and (sm.get('yesterday') or {}).get('pv') == 1,
+              [sm.get('today'), sm.get('yesterday')])
+        check('overview_summary_last7', (sm.get('last7') or {}).get('pv') == 5, sm.get('last7'))
+        check('overview_site_windows', (ex.get('today') or {}).get('pv') == 3 and (ex.get('yesterday') or {}).get('pv') == 1
+              and (ex.get('last7') or {}).get('pv') == 4, [ex.get('today'), ex.get('yesterday'), ex.get('last7')])
+        check('overview_bounce_numeric', isinstance(ex.get('bounce'), (int, float)) and 0 <= ex.get('bounce') <= 100, ex.get('bounce'))
         labels = d.get('bucket_labels') or []
         check('overview_trend_len', len(ex.get('trend') or []) == len(labels) and len(labels) > 0, (len(ex.get('trend') or []), len(labels)))
         check('overview_trend_sum', sum(ex.get('trend') or []) == ex.get('pv') and sum(ex.get('trend_uv') or []) == ex.get('uv'))
-        hlabel = now_bj.strftime('%Y-%m-%d 10:00')
+        hlabel = hbase.strftime('%Y-%m-%d %H:00')
         if hlabel in labels:
             idx = labels.index(hlabel)
             check('overview_trend_hour_bucket', ex['trend'][idx] == 3 and ex['trend_uv'][idx] == 2, (ex['trend'][idx], ex['trend_uv'][idx]))

@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.9"
+VERSION = "1.9.10"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -2545,7 +2545,11 @@ class StatEngine(object):
             }
 
     def get_sites_overview(self, days=30, range_str=None):
-        """多站点数据一览：每个主域站点在当前区间的 PV / UV 与分桶趋势（概览页「多站点数据一览」）。"""
+        """多站点数据一览（概览页「你的网站」式预览）。
+
+        每个站点返回：当前区间 PV / UV / 跳出率 + 分桶趋势（trend/trend_uv），
+        以及固定窗口 今天 / 昨天 / 过去7天 的 PV / UV / 跳出率；
+        另返回全部站点合计 summary（按站点求和，UV 为各站点独立访客之和）。"""
         try:
             days = int(days)
         except (ValueError, TypeError):
@@ -2567,7 +2571,41 @@ class StatEngine(object):
                 buckets.append((d, d))
                 cur += timedelta(days=1)
         bindex = {k: i for i, (k, _) in enumerate(buckets)}
+
+        # 固定窗口（东八区自然日）：今天 / 昨天 / 过去7天（含今天）
+        now_bj = datetime.now(TZ_BEIJING)
+        today_start = int(datetime.combine(now_bj.date(), datetime.min.time(), tzinfo=TZ_BEIJING).timestamp() * 1000)
+        now_ms = int(now_bj.timestamp() * 1000)
+        yday_start = today_start - 86400000
+        week_start = today_start - 6 * 86400000
+
+        def win_stat(c, ph, sp, s, e):
+            row = c.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT visitor), COUNT(DISTINCT session) FROM visible_events "
+                "WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<?" % ph,
+                sp + (s, e)).fetchone()
+            pv, uv, sess = (row[0] or 0), (row[1] or 0), (row[2] or 0)
+            bounced = 0
+            if sess:
+                bounced = c.execute(
+                    "SELECT COUNT(*) FROM (SELECT session FROM visible_events "
+                    "WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<? "
+                    "GROUP BY session HAVING COUNT(*)=1)" % ph,
+                    sp + (s, e)).fetchone()[0] or 0
+            return {'pv': pv, 'uv': uv, 'bounce': round(100.0 * bounced / sess, 1) if sess else 0,
+                    '_sess': sess, '_bounced': bounced}
+
+        def pub(d):
+            return {'pv': d['pv'], 'uv': d['uv'], 'bounce': d['bounce']}
+
         items = []
+        acc = {'cur': [0, 0, 0, 0], 'today': [0, 0, 0, 0],
+               'yesterday': [0, 0, 0, 0], 'last7': [0, 0, 0, 0]}   # pv, uv, sess, bounced
+
+        def _acc(key, d):
+            a = acc[key]
+            a[0] += d['pv']; a[1] += d['uv']; a[2] += d['_sess']; a[3] += d['_bounced']
+
         try:
             with self._conn_cursor() as c:
                 for meta in self.list_sites()[:60]:
@@ -2577,11 +2615,11 @@ class StatEngine(object):
                     subs = self._sites_under_root(root) or [root]
                     ph = ','.join('?' * len(subs))
                     sp = tuple(subs)
-                    row = c.execute(
-                        "SELECT COUNT(*), COUNT(DISTINCT visitor) FROM visible_events "
-                        "WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<? " % ph,
-                        sp + (start_ms, end_ms)).fetchone()
-                    pv, uv = (row[0] or 0), (row[1] or 0)
+                    w_cur = win_stat(c, ph, sp, start_ms, end_ms)
+                    w_today = win_stat(c, ph, sp, today_start, max(now_ms, today_start + 1))
+                    w_yday = win_stat(c, ph, sp, yday_start, today_start)
+                    w_7d = win_stat(c, ph, sp, week_start, max(now_ms, week_start + 1))
+                    _acc('cur', w_cur); _acc('today', w_today); _acc('yesterday', w_yday); _acc('last7', w_7d)
                     tpv = [0] * len(buckets)
                     tuv = [0] * len(buckets)
                     if buckets:
@@ -2604,13 +2642,23 @@ class StatEngine(object):
                             if idx is not None:
                                 tpv[idx] = p or 0
                                 tuv[idx] = u or 0
-                    items.append({'site': root, 'label': meta.get('label') or '',
-                                  'pv': pv, 'uv': uv, 'trend': tpv, 'trend_uv': tuv})
+                    item = {'site': root, 'label': meta.get('label') or '',
+                            'pv': w_cur['pv'], 'uv': w_cur['uv'], 'bounce': w_cur['bounce'],
+                            'today': pub(w_today), 'yesterday': pub(w_yday), 'last7': pub(w_7d),
+                            'trend': tpv, 'trend_uv': tuv}
+                    items.append(item)
         except Exception as e:
             self._log('get_sites_overview ERROR: %s' % e)
+
+        def pack(a):
+            pv, uv, sess, bounced = a
+            return {'pv': pv, 'uv': uv, 'bounce': round(100.0 * bounced / sess, 1) if sess else 0}
+
         items.sort(key=lambda x: (-x['pv'], -x['uv'], x['site']))
         return {'range_label': range_label, 'granularity': granularity,
                 'bucket_labels': [lbl for _, lbl in buckets],
+                'summary': {'range': pack(acc['cur']), 'today': pack(acc['today']),
+                            'yesterday': pack(acc['yesterday']), 'last7': pack(acc['last7'])},
                 'sites': items, 'updated': int(time.time())}
 
     def get_visitors(self, site, days=30, range_str=None, visitor_limit=200, event_limit=3000,

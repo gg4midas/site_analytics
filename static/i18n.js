@@ -277,7 +277,10 @@ var I18N_EN = {
 "密码已修改，请重新登录":"Password changed, please sign in again",
 "修改失败":"Update failed",
 "多站点数据一览":"All Sites Overview",
-"各站点在当前区间（{r}）的浏览量 / 独立访客对比，点击行切换站点":"Pageviews / unique visitors per site for the current range ({r}). Click a row to switch site.",
+"各站点在当前区间（{r}）的浏览量 / 独立访客 / 跳出率，点击站点切换":"Pageviews / unique visitors / bounce rate per site for the current range ({r}). Click a site to switch.",
+"合计":"Total",
+"报告":"Report",
+"当前":"Current",
 "趋势（PV / UV）":"Trend (PV / UV)",
 "暂无站点数据":"No site data yet",
 "点击切换到该站点":"Click to switch to this site"

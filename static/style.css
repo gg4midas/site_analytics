@@ -510,19 +510,43 @@ body::after{background-image:
 .kpi:hover::before{display:none}
 
 /* ==================== v1.9.9 多站点数据一览（概览页） ==================== */
+/* v1.9.10 起改为「你的网站」式布局：合计栏 + 每站一行（站点/动作、区间指标、宽趋势图） */
 .so-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .so-sub{font-weight:400;font-size:11.5px;color:var(--muted)}
-.so-table td.so-num,.so-table th.so-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.so-table td.so-num{font-weight:600;font-size:13px}
-.so-row{cursor:pointer}
-.so-row.cur td{background:var(--row-hover)}
-.so-row.cur .so-name{color:var(--accent);font-weight:700}
-.so-name{font-weight:600;color:var(--text)}
-.so-label{color:var(--muted);font-weight:400;margin-left:8px;font-size:11px}
-.so-spark{width:140px;height:26px;display:block}
-.so-spark polyline{fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.so-spark .pv{stroke:var(--accent)}
-.so-spark .uv{stroke:var(--accent2);stroke-dasharray:3 2;opacity:.85}
-@media(max-width:760px){
-  .so-table th.so-spark-h,.so-table td.so-spark-c{display:none}
+.so-summary{display:flex;flex-wrap:wrap;gap:12px 40px;padding:2px 2px 14px;border-bottom:1px solid var(--border);margin-bottom:2px}
+.so-sum{min-width:104px}
+.so-sum-h{font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:baseline;gap:6px}
+.so-sum-range{font-size:11px;font-weight:400;color:var(--muted)}
+.so-stat{display:flex;align-items:baseline;gap:6px;line-height:1.6;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.so-stat b{font-size:14px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;min-width:16px}
+.so-list{display:flex;flex-direction:column}
+.so-site{display:grid;grid-template-columns:minmax(170px,1.1fr) 138px minmax(240px,2.7fr);gap:18px;align-items:center;padding:14px 6px;border-bottom:1px solid var(--row-line);cursor:pointer;transition:background var(--t-fast)}
+.so-site:last-child{border-bottom:0}
+.so-site:hover,.so-site.cur{background:var(--row-hover)}
+.so-site.cur .so-site-name{color:var(--accent)}
+.so-site-name{font-size:13.5px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px;flex-wrap:wrap;word-break:break-all}
+.so-label{font-weight:400;font-size:11px;color:var(--muted)}
+.so-cur-badge{font-size:10.5px;font-weight:600;color:var(--accent);border:1px solid var(--accent);border-radius:10px;padding:1px 7px;line-height:1.4}
+.so-acts{display:flex;gap:14px;margin-top:7px;flex-wrap:wrap}
+.so-act{background:none;border:0;padding:0;color:var(--muted);font-size:11.5px;cursor:pointer;font-family:inherit}
+.so-act:hover{color:var(--accent);text-decoration:underline}
+.so-mid .so-mid-h{font-size:12px;font-weight:700;color:var(--text);margin-bottom:5px}
+.so-chart{min-width:0}
+.so-legend{display:flex;gap:12px;justify-content:flex-end;font-size:10.5px;color:var(--muted);margin-bottom:2px}
+.so-legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:4px;border-radius:1px}
+.so-legend .pv i{background:var(--accent)}
+.so-legend .uv i{background:var(--accent2)}
+.so-trend{display:block;width:100%;height:64px}
+.so-grid{stroke:var(--row-line);stroke-width:1}
+.so-area{fill:var(--accent);opacity:.10}
+.so-line-pv{fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.so-line-uv{fill:none;stroke:var(--accent2);stroke-width:1.5;stroke-dasharray:4 3;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.9}
+.so-axis{position:relative;height:16px;font-size:10px;color:var(--faint);margin-top:2px}
+.so-axis span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.so-axis span:first-child{transform:none}
+.so-axis span:last-child{transform:translateX(-100%)}
+@media(max-width:860px){
+  .so-site{grid-template-columns:1fr;gap:8px;padding:12px 4px}
+  .so-mid{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .so-mid .so-mid-h{margin-right:4px}
 }

@@ -53,13 +53,18 @@ def main():
     try:
         assert wait_port(port), '服务未启动'
         db = os.path.join(datadir, 'events.db')
+        # 用「当前小时」分桶：固定 10:05 在上午 10 点前会是未来时间被窗口排除（测试随时可跑）
         now_bj = datetime.datetime.now(BJ)
-        h10 = now_bj.replace(hour=10, minute=5, second=0, microsecond=0)
-        t1 = int(h10.timestamp() * 1000)
+        hbase = now_bj.replace(minute=0, second=0, microsecond=0)
+        if (now_bj - hbase).total_seconds() < 6:
+            time.sleep(6)
+            now_bj = datetime.datetime.now(BJ)
+            hbase = now_bj.replace(minute=0, second=0, microsecond=0)
+        t1 = int(hbase.timestamp() * 1000) + 1000
         rows = [
             ('example.com', 'va', 'sa', t1, 'pageview', '/a'),
-            ('example.com', 'vb', 'sb', t1 + 60 * 1000, 'pageview', '/b'),
-            ('example.com', 'va', 'sa', t1 + 2 * 60 * 1000, 'pageview', '/c'),
+            ('example.com', 'vb', 'sb', t1 + 1000, 'pageview', '/b'),
+            ('example.com', 'va', 'sa', t1 + 2000, 'pageview', '/c'),
         ]
         conn = sqlite3.connect(db)
         conn.executemany("INSERT INTO events(site,visitor,session,ts,type,path) VALUES(?,?,?,?,?,?)", rows)
@@ -95,7 +100,7 @@ def main():
         check('export_today_rows_nonempty', len(data_rows) >= 1)
         bad = [r[0] for r in data_rows if len(r[0]) != 16 or r[0][10] != ' ']
         check('export_today_first_col_datetime', not bad, bad[:3])
-        target = h10.strftime('%Y-%m-%d 10:00')
+        target = hbase.strftime('%Y-%m-%d %H:00')
         hit = [r for r in data_rows if r[0] == target]
         check('export_today_hour_row', bool(hit) and hit[0][1] == '3' and hit[0][2] == '2', hit[:1])
         # 其它小时行必须为 0/0（数据只写入 10 点）

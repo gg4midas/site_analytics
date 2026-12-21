@@ -26,7 +26,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 - **Time ranges**: Last 1 day / 7 days / 30 days, aggregated by day.
 - **Site management**: Manually add sites; auto-generates the instrumentation snippet that already includes the per-site deploy token, one-click copy; supports deregistering (preserves already-collected events).
 - **Settings center (standalone page `/settings`)**: manage sites and embed codes, deploy tokens, retention / timezone / lead-visitor rules, data compliance (CSV export switch, per-visitor deletion), blocked visitors, users and account security in one place; reachable from the gear button and the avatar menu.
-- **All-sites overview**: the Overview tab lists every site with pageviews (PV), unique visitors (UV) and a PV/UV sparkline for the current range; click any row to switch to that site.
+- **All-sites overview**: the Overview tab uses a “your websites” layout: each site shows pageviews (PV), unique visitors (UV), bounce rate and a PV/UV trend chart for the current range, with a summary strip for Total / Today / Yesterday / Last 7 days; click a site to switch to it, or jump straight to its Real-time view.
 - **SQLite event storage**, aggregated queries by day, single file easy to back up.
 - **Public reporting endpoint** (`/api/event`, CORS open); dashboard and query APIs are protected by **account login (v1.5.0+, admin / viewer roles)**.
 - **Anti-fraud**: Automatically filters `navigator.webdriver` and known crawler UAs.
