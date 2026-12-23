@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.13"
+VERSION = "1.9.14"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -1327,29 +1327,46 @@ class StatEngine(object):
 
     def site_known(self, site):
         """判断站点是否为已登记/已有历史数据的已知站点（部署令牌「宽松模式」用）。
-        命中即视为可信、无需令牌即可上报，保证现有监控平滑对接。"""
+        v1.9.14：子域按其主域判断「已知」（令牌按主域设置，已知判定也必须按主域，
+        否则同主域的新子域既查不到令牌、又查不到历史，会被误拒或绕过）。"""
+        site = self._normalize_site(site)
         if not site:
             return False
+        root = self._domain_root(site)
         try:
             conn = self._conn()
-            row = conn.execute("SELECT 1 FROM sites WHERE site=? LIMIT 1", (site,)).fetchone()
+            row = conn.execute(
+                "SELECT 1 FROM sites WHERE site=? OR site=? LIMIT 1", (site, root)).fetchone()
             if row:
                 conn.close(); return True
-            row = conn.execute("SELECT 1 FROM events WHERE site=? LIMIT 1", (site,)).fetchone()
+            esc = (root or '').replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+            row = conn.execute(
+                "SELECT 1 FROM events WHERE site=? OR site=? OR site LIKE ? ESCAPE '\\' LIMIT 1",
+                (site, root, '%.' + esc)).fetchone()
             conn.close()
             return bool(row)
         except Exception:
             return False
 
     def get_site_key(self, site):
-        """返回站点的部署令牌（site_key）；无则返回空串。"""
+        """返回站点的部署令牌（site_key）；无则返回空串。
+        v1.9.14：先查精确站名，再回退到主域（_domain_root）——令牌在设置中心按主域设置/展示，
+        而 tracker 上报的 site 是真实访问 hostname（www./de./es./fr./it.example.com 等），
+        必须让主域令牌覆盖其全部子域，否则子域会绕过令牌校验（启用了令牌仍可上报）。"""
+        site = self._normalize_site(site)
         if not site:
             return ''
         try:
             conn = self._conn()
             row = conn.execute("SELECT site_key FROM sites WHERE site=? LIMIT 1", (site,)).fetchone()
+            key = (row[0] or '') if row else ''
+            if not key:
+                root = self._domain_root(site)
+                if root and root != site:
+                    row = conn.execute("SELECT site_key FROM sites WHERE site=? LIMIT 1", (root,)).fetchone()
+                    key = (row[0] or '') if row else ''
             conn.close()
-            return (row[0] or '') if row else ''
+            return key
         except Exception:
             return ''
 
