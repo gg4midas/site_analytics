@@ -19,6 +19,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 
 ## Features
 
+- **Unified clean light UI**: login, all-sites landing, site detail and settings center share a Clicky-style light layout (deep-blue top bar, white cards, matching chart palette; dark HUD decorations removed).
 - **Real-visitor metrics**: PV, unique visitors (UV), sessions, bounce rate, average time on site, pages per visitor.
 - **Dimension analysis**: Top pages, referrer domains, device distribution, browser distribution, OS distribution.
 - **Real-time monitoring**: Recent visitor flow, dashboard polls and refreshes every 5 seconds.

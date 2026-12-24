@@ -65,25 +65,10 @@ function switchLang(lang){
   populateVisitorSourceFilter();
 }
 var ECHARTS_OK = (typeof echarts !== 'undefined');
-var currentTheme = (function(){
-  // v2 视觉升级：深色科技主题设为默认；老用户若停留在浅色，一次性迁移到深色（仍可手动切回）
-  if(!localStorage.getItem('sa_theme_v2')){
-    localStorage.setItem('sa_theme_v2','1');
-    localStorage.setItem('sa_theme','dark');
-    return 'dark';
-  }
-  return (localStorage.getItem('sa_theme') || 'dark');
-})();
+/* v1.10.0 全站统一清爽浅色（与设置中心一致）；保留变量以兼容图表/渲染分支，不再提供深色切换 */
+var currentTheme = 'light';
 function applyThemeAttr(){
   document.documentElement.setAttribute('data-theme', currentTheme);
-  var bt = document.getElementById('btnTheme');
-  if(bt){
-    // 图标显示当前主题（☾ 深色 / ☀ 浅色），文案改由 title/aria-label 承载，避免按钮宽度跳动
-    bt.textContent = currentTheme==='dark' ? '☾' : '☀';
-    var label = t(currentTheme==='dark' ? '切换到浅色' : '切换到深色');
-    bt.title = label;
-    bt.setAttribute('aria-label', label);
-  }
 }
 /* 顶栏账户下拉（v1.8 收纳：用户名 / 用户管理 / 改密码 / 退出） */
 function toggleUserMenu(ev){
@@ -103,17 +88,7 @@ document.addEventListener('click', function(e){
   if(ua && ua.contains(e.target)) return;   // 点击菜单内部不关闭（菜单项自行调用 closeUserMenu）
   closeUserMenu();
 });
-function toggleTheme(){
-  currentTheme = (currentTheme==='dark') ? 'light' : 'dark';
-  localStorage.setItem('sa_theme', currentTheme);
-  applyThemeAttr();
-  moveNavIsland();
-  disposeAllCharts();   // v1.7.1：echarts 主题绑定于 init，切主题必须重建实例
-  if(currentView === 'site' && currentSite){
-    loadData();
-    if(currentTab==='realtime') loadRecent(true);
-  }
-}
+function toggleTheme(){ /* v1.10.0 全站统一清爽浅色，主题切换入口已移除 */ }
 var BASE = (function(){
   var p = location.pathname;
   if(p === '/' || p === '') return '';
@@ -254,14 +229,14 @@ function applyChartTheme(c){
     c.setOption({
       backgroundColor:'transparent',
       textStyle:{color:'#6b7785'},
-      grid:{left:48,right:18,top:30,bottom:30},
+      grid:{left:48,right:28,top:30,bottom:30},
       tooltip:{backgroundColor:'#ffffff',borderColor:'#d4dce6',textStyle:{color:'#1f2937'}}
     });
   } else {
     c.setOption({
       backgroundColor:'transparent',
       textStyle:{color:'#8fa3bd'},
-      grid:{left:48,right:18,top:30,bottom:30},
+      grid:{left:48,right:28,top:30,bottom:30},
       tooltip:{backgroundColor:'rgba(13,20,32,.94)',borderColor:'rgba(88,116,160,.45)',textStyle:{color:'#e8f1fb'},extraCssText:'box-shadow:0 8px 28px rgba(0,0,0,.5);backdrop-filter:blur(6px);border-radius:9px;'}
     });
   }
@@ -1047,14 +1022,14 @@ function renderOverview(d){
     var xLabel = isHourly ? t('时间') : t('日期');
     c1.setOption({
       tooltip:{trigger:'axis'},
-      legend:{data:[t('浏览量'),t('访客'),t('浏览量(上期)'),t('访客(上期)')],textStyle:{color:'#8b98a9'},top:0},
-      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:'#5b6675'},axisLine:{lineStyle:{color:'#2c3543'}},axisLabel:{color:'#8b98a9',fontSize:11,rotate:isHourly?35:0}},
-      yAxis:{type:'value',splitLine:{lineStyle:{color:'rgba(44,53,67,.5)'}}},
+      legend:{data:[t('浏览量'),t('访客'),t('浏览量(上期)'),t('访客(上期)')],textStyle:{color:'#6b7785'},top:0},
+      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:'#5b6675'},axisLine:{lineStyle:{color:'#e1e7ef'}},axisLabel:{color:'#6b7785',fontSize:11,rotate:isHourly?35:0}},
+      yAxis:{type:'value',splitLine:{lineStyle:{color:'#edf1f6'}}},
       series:[
-        {name:t('浏览量'),type:'line',smooth:true,areaStyle:{opacity:.16},data:daily.map(function(x){return x.pv;}),itemStyle:{color:'#38bdf8'},lineStyle:{width:2.5,shadowBlur:14,shadowColor:'rgba(56,189,248,.55)'},emphasis:{focus:'series'}},
-        {name:t('访客'),type:'line',smooth:true,areaStyle:{opacity:.14},data:daily.map(function(x){return x.uv;}),itemStyle:{color:'#a78bfa'},lineStyle:{width:2.5,shadowBlur:14,shadowColor:'rgba(167,139,250,.5)'},emphasis:{focus:'series'}},
-        {name:t('浏览量(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(56,189,248,.55)'},itemStyle:{color:'#38bdf8'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.pv;})},
-        {name:t('访客(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(167,139,250,.55)'},itemStyle:{color:'#a78bfa'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.uv;})}
+        {name:t('浏览量'),type:'line',smooth:true,areaStyle:{opacity:.16},data:daily.map(function(x){return x.pv;}),itemStyle:{color:'#1f6fb2'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
+        {name:t('访客'),type:'line',smooth:true,areaStyle:{opacity:.14},data:daily.map(function(x){return x.uv;}),itemStyle:{color:'#6a2fd0'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
+        {name:t('浏览量(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(31,111,178,.22)'},itemStyle:{color:'#1f6fb2'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.pv;})},
+        {name:t('访客(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(106,47,208,.22)'},itemStyle:{color:'#6a2fd0'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.uv;})}
       ]
     }, true);
     applyChartTheme(c1);
@@ -1104,9 +1079,9 @@ function renderOverview(d){
     var order=['1','2-3','4-6','7+'];
     var dv=order.map(function(b){ var f=dp.filter(function(x){return x.bucket===b;})[0]; return f?f.value:0; });
     cD.setOption({tooltip:{trigger:'axis'},grid:{left:50,right:20,top:20,bottom:30},
-      xAxis:{type:'category',data:order,axisLabel:{color:'#8b98a9'}},
-      yAxis:{type:'value',axisLabel:{color:'#8b98a9'},splitLine:{lineStyle:{color:'rgba(44,53,67,.5)'}}},
-      series:[{type:'bar',data:dv,itemStyle:{color:'#38bdf8'},barWidth:'45%',label:{show:true,position:'top',color:pieLabelColor()}}]}, true);
+      xAxis:{type:'category',data:order,axisLabel:{color:'#6b7785'}},
+      yAxis:{type:'value',axisLabel:{color:'#6b7785'},splitLine:{lineStyle:{color:'#edf1f6'}}},
+      series:[{type:'bar',data:dv,itemStyle:{color:'#1f6fb2'},barWidth:'45%',label:{show:true,position:'top',color:pieLabelColor()}}]}, true);
     applyChartTheme(cD);
   }
   renderRankTable('tblLanding', (d.landing_pages||[]).slice(0,10), t('落地页'), function(v){return v;}, true, function(r){return pageLink(r.site || currentSite, r.path);});
@@ -1638,7 +1613,7 @@ function renderGeo(d){
         text:[t('高'),t('低')],
         showLabel:true,
         realtime:false,
-        textStyle:{color: currentTheme==='light' ? '#5b6675' : '#8b98a9'},
+        textStyle:{color: currentTheme==='light' ? '#5b6675' : '#6b7785'},
         left:18,
         bottom:18
       },

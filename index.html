@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
 <body class="mode-home">
 <div id="loadbar"></div>
 <div id="app">
-  <div class="topbar hud-panel">
+  <div class="topbar">
     <div class="brand" id="brandHome" data-act="all-sites" role="link" tabindex="0" data-i18n-attr="title:所有站点" title="所有站点">
       <div class="logo" aria-hidden="true"></div>
       <div class="brand-text"><span data-i18n="网站流量统计">网站流量统计</span><small>Client-side Analytics // Live Telemetry</small></div>
@@ -41,14 +41,12 @@
 
     <div class="spacer"></div>
 
-    <!-- 二级 · 图标工具条：刷新 / 自动刷新状态 / 语言 / 主题；三级 · 账户收纳进头像下拉 -->
+    <!-- 二级 · 图标工具条：刷新 / 自动刷新状态 / 语言；三级 · 账户收纳进头像下拉 -->
     <div class="toolbar">
       <button class="icon-btn" id="btnRefresh" data-act="refresh" data-i18n-attr="title:刷新" title="刷新" aria-label="刷新">⟳</button>
       <span id="autoRefreshIndicator" class="refresh-indicator" data-i18n-attr="title:自动刷新中（查看访客详情时会自动暂停）" title="自动刷新中"></span>
       <span class="tool-sep"></span>
       <button class="icon-btn" id="langToggle" data-act="lang" data-i18n-attr="title:语言" title="语言" aria-label="语言">EN</button>
-      <button class="icon-btn" id="btnTheme" data-act="theme" title="主题" aria-label="主题">☾</button>
-      <span class="hud-clock" id="hudClock" aria-label="clock">--:--:--</span>
       <span id="userArea" class="user-area" style="display:none">
         <button class="icon-btn avatar" id="btnUserMenu" data-act="usermenu" data-i18n-attr="title:账户" title="账户" aria-label="账户" aria-haspopup="true"></button>
         <div class="menu" id="userMenu" style="display:none" role="menu">
