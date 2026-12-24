@@ -65,8 +65,8 @@ function switchLang(lang){
   populateVisitorSourceFilter();
 }
 var ECHARTS_OK = (typeof echarts !== 'undefined');
-/* v1.10.0 全站统一清爽浅色（与设置中心一致）；保留变量以兼容图表/渲染分支，不再提供深色切换 */
-var currentTheme = 'light';
+/* v1.10.1 全站统一深色玻璃拟态；保留变量以兼容图表/渲染分支，不再提供主题切换 */
+var currentTheme = 'dark';
 function applyThemeAttr(){
   document.documentElement.setAttribute('data-theme', currentTheme);
 }
@@ -88,7 +88,7 @@ document.addEventListener('click', function(e){
   if(ua && ua.contains(e.target)) return;   // 点击菜单内部不关闭（菜单项自行调用 closeUserMenu）
   closeUserMenu();
 });
-function toggleTheme(){ /* v1.10.0 全站统一清爽浅色，主题切换入口已移除 */ }
+function toggleTheme(){ /* v1.10.1 全站统一深色玻璃拟态，主题切换入口已移除 */ }
 var BASE = (function(){
   var p = location.pathname;
   if(p === '/' || p === '') return '';
@@ -215,7 +215,7 @@ function initChart(id){
   // applyChartTheme 在 setOption 之后调用（merge 叠加主题底色/tooltip）。
   // 注意：echarts 主题在 init 时绑定，切换深浅主题必须先 disposeAllCharts 重建实例。
   if(charts[id]) return charts[id];
-  var c = echarts.init(document.getElementById(id), currentTheme==='light' ? undefined : 'dark');
+  var c = echarts.init(document.getElementById(id), undefined);
   charts[id] = c;
   return c;
 }
@@ -228,16 +228,16 @@ function applyChartTheme(c){
   if(currentTheme==='light'){
     c.setOption({
       backgroundColor:'transparent',
-      textStyle:{color:'#6b7785'},
+      textStyle:{color:'#9fb3cc'},
       grid:{left:48,right:28,top:30,bottom:30},
-      tooltip:{backgroundColor:'#ffffff',borderColor:'#d4dce6',textStyle:{color:'#1f2937'}}
+      tooltip:{backgroundColor:'rgba(15,22,37,.94)',borderColor:'rgba(148,182,230,.34)',textStyle:{color:'#e8f1fb'},extraCssText:'backdrop-filter:blur(8px);border-radius:8px;'}
     });
   } else {
     c.setOption({
       backgroundColor:'transparent',
-      textStyle:{color:'#8fa3bd'},
+      textStyle:{color:'#9fb3cc'},
       grid:{left:48,right:28,top:30,bottom:30},
-      tooltip:{backgroundColor:'rgba(13,20,32,.94)',borderColor:'rgba(88,116,160,.45)',textStyle:{color:'#e8f1fb'},extraCssText:'box-shadow:0 8px 28px rgba(0,0,0,.5);backdrop-filter:blur(6px);border-radius:9px;'}
+      tooltip:{backgroundColor:'rgba(15,22,37,.94)',borderColor:'rgba(148,182,230,.34)',textStyle:{color:'#e8f1fb'},extraCssText:'box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px);border-radius:8px;'}
     });
   }
 }
@@ -1022,14 +1022,14 @@ function renderOverview(d){
     var xLabel = isHourly ? t('时间') : t('日期');
     c1.setOption({
       tooltip:{trigger:'axis'},
-      legend:{data:[t('浏览量'),t('访客'),t('浏览量(上期)'),t('访客(上期)')],textStyle:{color:'#6b7785'},top:0},
-      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:'#5b6675'},axisLine:{lineStyle:{color:'#e1e7ef'}},axisLabel:{color:'#6b7785',fontSize:11,rotate:isHourly?35:0}},
-      yAxis:{type:'value',splitLine:{lineStyle:{color:'#edf1f6'}}},
+      legend:{data:[t('浏览量'),t('访客'),t('浏览量(上期)'),t('访客(上期)')],textStyle:{color:'#9fb3cc'},top:0},
+      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:'#5b6675'},axisLine:{lineStyle:{color:'#33455f'}},axisLabel:{color:'#9fb3cc',fontSize:11,rotate:isHourly?35:0}},
+      yAxis:{type:'value',splitLine:{lineStyle:{color:'rgba(148,182,230,.14)'}}},
       series:[
-        {name:t('浏览量'),type:'line',smooth:true,areaStyle:{opacity:.16},data:daily.map(function(x){return x.pv;}),itemStyle:{color:'#1f6fb2'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
-        {name:t('访客'),type:'line',smooth:true,areaStyle:{opacity:.14},data:daily.map(function(x){return x.uv;}),itemStyle:{color:'#6a2fd0'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
-        {name:t('浏览量(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(31,111,178,.22)'},itemStyle:{color:'#1f6fb2'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.pv;})},
-        {name:t('访客(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(106,47,208,.22)'},itemStyle:{color:'#6a2fd0'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.uv;})}
+        {name:t('浏览量'),type:'line',smooth:true,areaStyle:{opacity:.16},data:daily.map(function(x){return x.pv;}),itemStyle:{color:'#38bdf8'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
+        {name:t('访客'),type:'line',smooth:true,areaStyle:{opacity:.14},data:daily.map(function(x){return x.uv;}),itemStyle:{color:'#a78bfa'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
+        {name:t('浏览量(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(56,189,248,.22)'},itemStyle:{color:'#38bdf8'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.pv;})},
+        {name:t('访客(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(167,139,250,.22)'},itemStyle:{color:'#a78bfa'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.uv;})}
       ]
     }, true);
     applyChartTheme(c1);
@@ -1079,9 +1079,9 @@ function renderOverview(d){
     var order=['1','2-3','4-6','7+'];
     var dv=order.map(function(b){ var f=dp.filter(function(x){return x.bucket===b;})[0]; return f?f.value:0; });
     cD.setOption({tooltip:{trigger:'axis'},grid:{left:50,right:20,top:20,bottom:30},
-      xAxis:{type:'category',data:order,axisLabel:{color:'#6b7785'}},
-      yAxis:{type:'value',axisLabel:{color:'#6b7785'},splitLine:{lineStyle:{color:'#edf1f6'}}},
-      series:[{type:'bar',data:dv,itemStyle:{color:'#1f6fb2'},barWidth:'45%',label:{show:true,position:'top',color:pieLabelColor()}}]}, true);
+      xAxis:{type:'category',data:order,axisLabel:{color:'#9fb3cc'}},
+      yAxis:{type:'value',axisLabel:{color:'#9fb3cc'},splitLine:{lineStyle:{color:'rgba(148,182,230,.14)'}}},
+      series:[{type:'bar',data:dv,itemStyle:{color:'#38bdf8'},barWidth:'45%',label:{show:true,position:'top',color:pieLabelColor()}}]}, true);
     applyChartTheme(cD);
   }
   renderRankTable('tblLanding', (d.landing_pages||[]).slice(0,10), t('落地页'), function(v){return v;}, true, function(r){return pageLink(r.site || currentSite, r.path);});
@@ -1613,7 +1613,7 @@ function renderGeo(d){
         text:[t('高'),t('低')],
         showLabel:true,
         realtime:false,
-        textStyle:{color: currentTheme==='light' ? '#5b6675' : '#6b7785'},
+        textStyle:{color: currentTheme==='light' ? '#5b6675' : '#9fb3cc'},
         left:18,
         bottom:18
       },
