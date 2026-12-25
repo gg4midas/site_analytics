@@ -19,7 +19,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 
 ## Features
 
-- **Glassmorphism UI with dark/light toggle**: login, all-sites landing, site detail and settings center share a layered frosted-glass skin (22-24px high-saturation blur, aurora gradient, fine borders, soft depth), with a persisted dark/light switch and theme-matched ECharts palette; no scanlines or HUD corner brackets.
+- **Glassmorphism UI with dark/light toggle**: following the StyleKit Nocturne Glass optics spec - night base `#0b1322` with soft light wells, neutral 8% white glass fill, `blur(40px) saturate(180%)`, three-layer elevation shadow and 2.5% film grain; champagne `#e4b863` only on primary CTA and key numbers, flat buttons, theme-matched ECharts palette, persisted preference.
 - **Real-visitor metrics**: PV, unique visitors (UV), sessions, bounce rate, average time on site, pages per visitor.
 - **Dimension analysis**: Top pages, referrer domains, device distribution, browser distribution, OS distribution.
 - **Real-time monitoring**: Recent visitor flow, dashboard polls and refreshes every 5 seconds.

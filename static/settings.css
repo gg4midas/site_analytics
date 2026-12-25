@@ -234,3 +234,55 @@ input[type=number]{width:120px}
   background:linear-gradient(180deg,rgba(255,255,255,.90),rgba(255,255,255,.68)),rgba(255,255,255,.78);
   backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);
   box-shadow:0 10px 30px rgba(31,58,99,.08),inset 0 -1px 0 rgba(255,255,255,.70)}
+
+/* ==================== v1.10.4 按钮扁平化 ==================== */
+:root[data-theme="dark"] .s-btn{background:#2384c8;color:#fff;border:1px solid #2f93d8;box-shadow:none}
+:root[data-theme="dark"] .s-btn:hover{background:#2c92d6}
+:root[data-theme="dark"] .s-btn-ghost,
+:root[data-theme="dark"] .s-mini{background:transparent;color:var(--fg);border:1px solid var(--bd2);box-shadow:none}
+:root[data-theme="dark"] .s-btn-ghost:hover,
+:root[data-theme="dark"] .s-mini:hover{background:rgba(255,255,255,.07);border-color:#38bdf8;color:#38bdf8}
+:root[data-theme="dark"] .s-top-btn{background:transparent;border:1px solid var(--bd2);color:var(--fg)}
+:root[data-theme="dark"] .s-top-btn:hover{background:rgba(255,255,255,.08)}
+:root[data-theme="dark"] .s-btn-danger{background:transparent;color:#fb7185;border-color:rgba(251,113,133,.40)}
+:root[data-theme="light"] .s-btn{background:#1f6fb2;color:#fff;border:1px solid #1f6fb2;box-shadow:none}
+:root[data-theme="light"] .s-btn:hover{background:#195e99}
+:root[data-theme="light"] .s-btn-ghost,
+:root[data-theme="light"] .s-mini{background:#fff;color:var(--fg);border:1px solid var(--bd2);box-shadow:none}
+:root[data-theme="light"] .s-btn-ghost:hover,
+:root[data-theme="light"] .s-mini:hover{background:#f3f7fc;border-color:#1f6fb2;color:#1f6fb2}
+:root[data-theme="light"] .s-top-btn{background:#fff;border:1px solid var(--bd2);color:var(--fg)}
+:root[data-theme="light"] .s-top-btn:hover{background:#f3f7fc}
+:root[data-theme="light"] .s-btn-danger{background:#fff;color:#c0392b;border-color:#e6b5ae}
+
+/* ==================== v1.10.5 Nocturne Glass（StyleKit 光学规范） ==================== */
+:root[data-theme="dark"] body::before{
+  background:radial-gradient(640px circle at 85% 12%,rgba(124,156,196,.22),transparent 60%),
+             radial-gradient(560px circle at 8% 85%,rgba(51,81,122,.30),transparent 60%),
+             radial-gradient(420px circle at 30% 40%,rgba(228,184,99,.08),transparent 55%),#0b1322}
+:root[data-theme="dark"] .s-card,
+:root[data-theme="dark"] .s-nav{
+  background:linear-gradient(to bottom,rgba(255,255,255,.12),transparent 50%),rgba(255,255,255,.08);
+  backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  border:1px solid rgba(255,255,255,.15);border-radius:20px;
+  box-shadow:0 16px 40px rgba(3,7,18,.5),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(2,6,16,.35)}
+:root[data-theme="dark"] .s-top{
+  background:rgba(255,255,255,.04);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  border-bottom:1px solid rgba(255,255,255,.10);box-shadow:0 16px 40px rgba(3,7,18,.35)}
+:root[data-theme="dark"] .s-btn{background:#e4b863;color:#060a13;border:0;border-radius:999px;box-shadow:none}
+:root[data-theme="dark"] .s-btn:hover{background:#ecc77c;box-shadow:0 12px 32px rgba(228,184,99,.25)}
+:root[data-theme="dark"] .s-btn-ghost,
+:root[data-theme="dark"] .s-mini,
+:root[data-theme="dark"] .s-top-btn{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.15);color:#fff;box-shadow:none}
+:root[data-theme="dark"] .s-btn-ghost:hover,
+:root[data-theme="dark"] .s-mini:hover{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.28);color:#e4b863}
+:root[data-theme="dark"] a{color:#7c9cc4}
+
+:root[data-theme="light"] .s-card,
+:root[data-theme="light"] .s-nav{
+  background:linear-gradient(to bottom,rgba(255,255,255,.85),transparent 60%),rgba(255,255,255,.72);
+  backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  border:1px solid rgba(31,58,99,.14);border-radius:20px;
+  box-shadow:0 16px 40px rgba(31,58,99,.10),inset 0 1px 0 rgba(255,255,255,.88)}
+:root[data-theme="light"] .s-top{
+  backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%)}

@@ -91,9 +91,9 @@ function toggleTheme(){
 }
 function chartPal(){
   return currentTheme==='dark'
-    ? {pv:'#38bdf8',uv:'#a78bfa',text:'#9fb3cc',axis:'#9fb3cc',axisLine:'#33455f',split:'rgba(148,182,230,.14)',
-       pvSoft:'rgba(56,189,248,.22)',uvSoft:'rgba(167,139,250,.22)',tipBg:'rgba(15,22,37,.94)',
-       tipBorder:'rgba(148,182,230,.34)',tipText:'#e8f1fb',empty:'#5b6675'}
+    ? {pv:'#7c9cc4',uv:'#e4b863',text:'#7c9cc4',axis:'#7c9cc4',axisLine:'#33517a',split:'rgba(124,156,196,.14)',
+       pvSoft:'rgba(124,156,196,.22)',uvSoft:'rgba(228,184,99,.22)',tipBg:'rgba(11,19,34,.94)',
+       tipBorder:'rgba(255,255,255,.15)',tipText:'#ffffff',empty:'#7c9cc4'}
     : {pv:'#1f6fb2',uv:'#6a2fd0',text:'#5f6d80',axis:'#5f6d80',axisLine:'#cfd8e3',split:'#e8edf4',
        pvSoft:'rgba(31,111,178,.24)',uvSoft:'rgba(106,47,208,.24)',tipBg:'rgba(255,255,255,.94)',
        tipBorder:'rgba(31,58,99,.18)',tipText:'#1f2937',empty:'#5f6d80'};
@@ -396,7 +396,7 @@ function mapAreaStyle(){
   // 无数据国家：用中性灰，避免和最浅热力档（1-2）撞色
   return currentTheme==='light'
     ? {areaColor:'#e5e8ee',borderColor:'#cfd6e0',borderWidth:0.5}
-    : {areaColor:'#0d1626',borderColor:'rgba(88,116,160,.35)',borderWidth:0.6};
+    : {areaColor:'#16233a',borderColor:'rgba(124,156,196,.25)',borderWidth:0.6};
 }
 // 子域语言前缀（www/de/fr…），用于区分同路径的多语言页面
 function sitePrefix(site){
@@ -411,10 +411,10 @@ function sitePrefix(site){
 function pieBorder(){
   return currentTheme==='light'
     ? {borderColor:'#ffffff',borderWidth:0.5}
-    : {borderColor:'#0d1420',borderWidth:1};
+    : {borderColor:'#0b1322',borderWidth:1};
 }
 function pieLabelColor(){
-  return currentTheme==='light' ? '#4a5563' : '#c9d8ec';
+  return currentTheme==='light' ? '#4a5563' : '#bcd0e8';
 }
 function loadSites(){
   setTip(t('正在获取站点列表…'));
