@@ -65,10 +65,38 @@ function switchLang(lang){
   populateVisitorSourceFilter();
 }
 var ECHARTS_OK = (typeof echarts !== 'undefined');
-/* v1.10.1 全站统一深色玻璃拟态；保留变量以兼容图表/渲染分支，不再提供主题切换 */
-var currentTheme = 'dark';
+/* v1.10.2 玻璃拟态支持深色 / 浅色切换（localStorage.sa_theme，默认深色） */
+var currentTheme = (function(){
+  try{ return localStorage.getItem('sa_theme')==='light' ? 'light' : 'dark'; }
+  catch(e){ return 'dark'; }
+})();
 function applyThemeAttr(){
   document.documentElement.setAttribute('data-theme', currentTheme);
+  var bt = document.getElementById('btnTheme');
+  if(bt){
+    bt.textContent = currentTheme==='dark' ? '☾' : '☀';
+    var lbl = t(currentTheme==='dark' ? '切换到浅色' : '切换到深色');
+    bt.title = lbl;
+    bt.setAttribute('aria-label', lbl);
+  }
+}
+function toggleTheme(){
+  currentTheme = (currentTheme==='dark') ? 'light' : 'dark';
+  try{ localStorage.setItem('sa_theme', currentTheme); }catch(e){}
+  applyThemeAttr();
+  moveNavIsland();
+  disposeAllCharts();
+  if(currentView==='home' || !currentSite){ loadSitesOverview(); }
+  else { loadData(); if(currentTab==='realtime') loadRecent(true); }
+}
+function chartPal(){
+  return currentTheme==='dark'
+    ? {pv:'#38bdf8',uv:'#a78bfa',text:'#9fb3cc',axis:'#9fb3cc',axisLine:'#33455f',split:'rgba(148,182,230,.14)',
+       pvSoft:'rgba(56,189,248,.22)',uvSoft:'rgba(167,139,250,.22)',tipBg:'rgba(15,22,37,.94)',
+       tipBorder:'rgba(148,182,230,.34)',tipText:'#e8f1fb',empty:'#5b6675'}
+    : {pv:'#1f6fb2',uv:'#6a2fd0',text:'#5f6d80',axis:'#5f6d80',axisLine:'#cfd8e3',split:'#e8edf4',
+       pvSoft:'rgba(31,111,178,.24)',uvSoft:'rgba(106,47,208,.24)',tipBg:'rgba(255,255,255,.94)',
+       tipBorder:'rgba(31,58,99,.18)',tipText:'#1f2937',empty:'#5f6d80'};
 }
 /* 顶栏账户下拉（v1.8 收纳：用户名 / 用户管理 / 改密码 / 退出） */
 function toggleUserMenu(ev){
@@ -88,7 +116,7 @@ document.addEventListener('click', function(e){
   if(ua && ua.contains(e.target)) return;   // 点击菜单内部不关闭（菜单项自行调用 closeUserMenu）
   closeUserMenu();
 });
-function toggleTheme(){ /* v1.10.1 全站统一深色玻璃拟态，主题切换入口已移除 */ }
+
 var BASE = (function(){
   var p = location.pathname;
   if(p === '/' || p === '') return '';
@@ -225,21 +253,15 @@ function disposeAllCharts(){
 }
 function applyChartTheme(c){
   if(!c) return;
-  if(currentTheme==='light'){
-    c.setOption({
-      backgroundColor:'transparent',
-      textStyle:{color:'#9fb3cc'},
-      grid:{left:48,right:28,top:30,bottom:30},
-      tooltip:{backgroundColor:'rgba(15,22,37,.94)',borderColor:'rgba(148,182,230,.34)',textStyle:{color:'#e8f1fb'},extraCssText:'backdrop-filter:blur(8px);border-radius:8px;'}
-    });
-  } else {
-    c.setOption({
-      backgroundColor:'transparent',
-      textStyle:{color:'#9fb3cc'},
-      grid:{left:48,right:28,top:30,bottom:30},
-      tooltip:{backgroundColor:'rgba(15,22,37,.94)',borderColor:'rgba(148,182,230,.34)',textStyle:{color:'#e8f1fb'},extraCssText:'box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px);border-radius:8px;'}
-    });
-  }
+  var P = chartPal();
+  c.setOption({
+    backgroundColor:'transparent',
+    textStyle:{color:P.text},
+    grid:{left:48,right:28,top:30,bottom:30},
+    tooltip:{backgroundColor:P.tipBg,borderColor:P.tipBorder,textStyle:{color:P.tipText},
+             extraCssText:currentTheme==='dark' ? 'box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px);border-radius:8px;'
+                                                : 'box-shadow:0 6px 22px rgba(31,58,99,.12);backdrop-filter:blur(8px);border-radius:8px;'}
+  });
 }
 
 // ISO 3166-1 alpha-2 -> 中文国家/地区名（内置，统一展示语言）
@@ -949,7 +971,7 @@ function pickSite(site, tab){
   location.hash = target;   // hashchange -> routeFromHash -> enterSite
 }
 
-function renderOverview(d){
+function renderOverview(d){ var P=chartPal();
   var daily=d.daily || [];
   var isHourly = daily.length && daily[0].label !== undefined;
   var prev = d.prev || {};
@@ -1022,14 +1044,14 @@ function renderOverview(d){
     var xLabel = isHourly ? t('时间') : t('日期');
     c1.setOption({
       tooltip:{trigger:'axis'},
-      legend:{data:[t('浏览量'),t('访客'),t('浏览量(上期)'),t('访客(上期)')],textStyle:{color:'#9fb3cc'},top:0},
-      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:'#5b6675'},axisLine:{lineStyle:{color:'#33455f'}},axisLabel:{color:'#9fb3cc',fontSize:11,rotate:isHourly?35:0}},
-      yAxis:{type:'value',splitLine:{lineStyle:{color:'rgba(148,182,230,.14)'}}},
+      legend:{data:[t('浏览量'),t('访客'),t('浏览量(上期)'),t('访客(上期)')],textStyle:{color:P.text},top:0},
+      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:P.axis},axisLine:{lineStyle:{color:P.axisLine}},axisLabel:{color:P.axis,fontSize:11,rotate:isHourly?35:0}},
+      yAxis:{type:'value',splitLine:{lineStyle:{color:P.split}}},
       series:[
-        {name:t('浏览量'),type:'line',smooth:true,areaStyle:{opacity:.16},data:daily.map(function(x){return x.pv;}),itemStyle:{color:'#38bdf8'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
-        {name:t('访客'),type:'line',smooth:true,areaStyle:{opacity:.14},data:daily.map(function(x){return x.uv;}),itemStyle:{color:'#a78bfa'},lineStyle:{width:2.2},emphasis:{focus:'series'}},
-        {name:t('浏览量(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(56,189,248,.22)'},itemStyle:{color:'#38bdf8'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.pv;})},
-        {name:t('访客(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:'rgba(167,139,250,.22)'},itemStyle:{color:'#a78bfa'},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.uv;})}
+        {name:t('浏览量'),type:'line',smooth:true,areaStyle:{opacity:.16},data:daily.map(function(x){return x.pv;}),itemStyle:{color:P.pv},lineStyle:{width:2.2},emphasis:{focus:'series'}},
+        {name:t('访客'),type:'line',smooth:true,areaStyle:{opacity:.14},data:daily.map(function(x){return x.uv;}),itemStyle:{color:P.uv},lineStyle:{width:2.2},emphasis:{focus:'series'}},
+        {name:t('浏览量(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:P.pvSoft},itemStyle:{color:P.pv},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.pv;})},
+        {name:t('访客(上期)'),type:'line',smooth:true,lineStyle:{type:'dashed',width:1.5,color:P.uvSoft},itemStyle:{color:P.uv},symbol:'none',data:(d.prev&&d.prev.daily_prev?d.prev.daily_prev:[]).map(function(x){return x.uv;})}
       ]
     }, true);
     applyChartTheme(c1);
@@ -1051,7 +1073,7 @@ function renderOverview(d){
     var subs = d.subdomains || [];
     if(!subs.length){
       c3.clear();
-      c3.setOption({title:{text:t('暂无子域数据'),left:'center',top:'middle',textStyle:{color:'#5b6675',fontSize:14}}}, true);
+      c3.setOption({title:{text:t('暂无子域数据'),left:'center',top:'middle',textStyle:{color:P.empty,fontSize:14}}}, true);
     } else {
       c3.setOption({
         tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},
@@ -1068,7 +1090,7 @@ function renderOverview(d){
   if(cNR){
     var nr=d.new_returning||{new:0,returning:0};
     var nrData=[{name:t('新访客'),value:nr.new||0},{name:t('回访客'),value:nr.returning||0}];
-    if((nr.new||0)+(nr.returning||0)===0){ cNR.clear(); cNR.setOption({title:{text:t('暂无数据'),left:'center',top:'middle',textStyle:{color:'#5b6675',fontSize:14}}}, true); }
+    if((nr.new||0)+(nr.returning||0)===0){ cNR.clear(); cNR.setOption({title:{text:t('暂无数据'),left:'center',top:'middle',textStyle:{color:P.empty,fontSize:14}}}, true); }
     else { cNR.setOption({tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},
       series:[{type:'pie',radius:['45%','72%'],data:nrData,label:{color:pieLabelColor(),fontSize:12,formatter:'{b}\n{d}%'},itemStyle:pieBorder()}]}, true); applyChartTheme(cNR); }
   }
@@ -1079,9 +1101,9 @@ function renderOverview(d){
     var order=['1','2-3','4-6','7+'];
     var dv=order.map(function(b){ var f=dp.filter(function(x){return x.bucket===b;})[0]; return f?f.value:0; });
     cD.setOption({tooltip:{trigger:'axis'},grid:{left:50,right:20,top:20,bottom:30},
-      xAxis:{type:'category',data:order,axisLabel:{color:'#9fb3cc'}},
-      yAxis:{type:'value',axisLabel:{color:'#9fb3cc'},splitLine:{lineStyle:{color:'rgba(148,182,230,.14)'}}},
-      series:[{type:'bar',data:dv,itemStyle:{color:'#38bdf8'},barWidth:'45%',label:{show:true,position:'top',color:pieLabelColor()}}]}, true);
+      xAxis:{type:'category',data:order,axisLabel:{color:P.axis}},
+      yAxis:{type:'value',axisLabel:{color:P.axis},splitLine:{lineStyle:{color:P.split}}},
+      series:[{type:'bar',data:dv,itemStyle:{color:P.pv},barWidth:'45%',label:{show:true,position:'top',color:pieLabelColor()}}]}, true);
     applyChartTheme(cD);
   }
   renderRankTable('tblLanding', (d.landing_pages||[]).slice(0,10), t('落地页'), function(v){return v;}, true, function(r){return pageLink(r.site || currentSite, r.path);});
@@ -1555,7 +1577,7 @@ function loadWorldMap(callback){
     });
 }
 
-function renderGeo(d){
+function renderGeo(d){ var P=chartPal();
   var countries = d.countries || d.geo_tree || [];
   var hasData = countries && countries.length;
 
@@ -1565,19 +1587,19 @@ function renderGeo(d){
     if(!c1) return;
     if(!d.maxminddb_available){
       c1.clear();
-      c1.setOption({title:{text:t('未安装 maxminddb 库'),left:'center',top:'middle',textStyle:{color:'#5b6675',fontSize:14}}}, true);
+      c1.setOption({title:{text:t('未安装 maxminddb 库'),left:'center',top:'middle',textStyle:{color:P.empty,fontSize:14}}}, true);
       document.getElementById('geoMapNote').textContent=t('提示：pip install maxminddb 后可启用访客地域与运营商(ISP)识别。');
       return;
     }
     if(!d.geo_enabled){
       c1.clear();
-      c1.setOption({title:{text:t('未配置 GeoIP 数据库'),left:'center',top:'middle',textStyle:{color:'#5b6675',fontSize:14}}}, true);
+      c1.setOption({title:{text:t('未配置 GeoIP 数据库'),left:'center',top:'middle',textStyle:{color:P.empty,fontSize:14}}}, true);
       document.getElementById('geoMapNote').textContent=t('提示：请下载 GeoLite2-City.mmdb 放到 geoip/ 目录并重启 app.py。');
       return;
     }
     if(!hasData){
       c1.clear();
-      c1.setOption({title:{text:t('所选周期内暂无地域数据'),left:'center',top:'middle',textStyle:{color:'#5b6675',fontSize:14}}}, true);
+      c1.setOption({title:{text:t('所选周期内暂无地域数据'),left:'center',top:'middle',textStyle:{color:P.empty,fontSize:14}}}, true);
       document.getElementById('geoMapNote').textContent=t('提示：GeoIP 已启用，只有加载 GeoIP 之后新产生的访问才会显示地域。');
       return;
     }
@@ -1613,7 +1635,7 @@ function renderGeo(d){
         text:[t('高'),t('低')],
         showLabel:true,
         realtime:false,
-        textStyle:{color: currentTheme==='light' ? '#5b6675' : '#9fb3cc'},
+        textStyle:{color:P.empty},
         left:18,
         bottom:18
       },

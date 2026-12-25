@@ -441,6 +441,16 @@
     if (el) el.addEventListener('click', fn);
   }
   function bind() {
+    var bt = $('btnTheme');
+    if (bt) {
+      bt.textContent = document.documentElement.getAttribute('data-theme') === 'light' ? '☀' : '☾';
+      bt.addEventListener('click', function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('sa_theme', next); } catch (e) {}
+        bt.textContent = next === 'light' ? '☀' : '☾';
+      });
+    }
     bindClick('btnLogout', function () {
       fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).catch(function () {}).then(function () {
         location.href = '/login';

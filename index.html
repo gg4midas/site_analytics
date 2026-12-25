@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>网站流量统计</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='light'?'light':'dark');}catch(e){}</script>
 <script src="static/echarts.min.js?v=__VER__"></script>
 <link rel="stylesheet" href="static/style.css?v=__VER__">
 </head>
@@ -47,6 +48,7 @@
       <span id="autoRefreshIndicator" class="refresh-indicator" data-i18n-attr="title:自动刷新中（查看访客详情时会自动暂停）" title="自动刷新中"></span>
       <span class="tool-sep"></span>
       <button class="icon-btn" id="langToggle" data-act="lang" data-i18n-attr="title:语言" title="语言" aria-label="语言">EN</button>
+      <button class="icon-btn" id="btnTheme" data-act="theme" title="主题" aria-label="主题">☾</button>
       <span id="userArea" class="user-area" style="display:none">
         <button class="icon-btn avatar" id="btnUserMenu" data-act="usermenu" data-i18n-attr="title:账户" title="账户" aria-label="账户" aria-haspopup="true"></button>
         <div class="menu" id="userMenu" style="display:none" role="menu">

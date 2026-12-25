@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.9.16"
+VERSION = "1.9.17"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -3127,6 +3127,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>登录 · 站点流量统计</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='light'?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -3134,13 +3135,15 @@ _LOGIN_HTML = """<!DOCTYPE html>
          font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
          background:#070b14; color:#e8f1fb; position:relative; }
   body::before { content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
-         background:radial-gradient(46rem 28rem at 78% -10%, rgba(167,139,250,.15), transparent 62%),
-                    radial-gradient(42rem 26rem at -8% 18%, rgba(56,189,248,.13), transparent 60%),
-                    radial-gradient(34rem 22rem at 55% 115%, rgba(34,211,238,.07), transparent 62%); }
+         background:radial-gradient(44rem 30rem at 84% -6%, rgba(167,139,250,.20), transparent 62%),
+                    radial-gradient(42rem 28rem at -8% 16%, rgba(56,189,248,.17), transparent 60%),
+                    radial-gradient(34rem 24rem at 52% 112%, rgba(34,211,238,.10), transparent 62%),
+                    radial-gradient(26rem 18rem at 22% 68%, rgba(99,102,241,.08), transparent 64%); }
   .card { position:relative; z-index:1; width:372px; max-width:92vw;
-          background:rgba(15,22,37,.72); border:1px solid rgba(148,182,230,.28); border-radius:14px;
-          padding:28px 28px 22px; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
-          box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05); }
+          background:linear-gradient(155deg, rgba(255,255,255,.10), rgba(255,255,255,.02)), rgba(15,22,37,.72);
+          border:1px solid rgba(148,182,230,.24); border-radius:14px;
+          padding:28px 28px 22px; backdrop-filter:blur(22px) saturate(155%); -webkit-backdrop-filter:blur(22px) saturate(155%);
+          box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.16); }
   .lang { position:absolute; top:14px; right:14px; padding:3px 10px; border:1px solid rgba(148,182,230,.28);
           background:rgba(255,255,255,.05); border-radius:6px; cursor:pointer; font-size:12px; color:#9fb3cc; }
   .lang:hover { border-color:#38bdf8; color:#38bdf8; }
@@ -3162,11 +3165,35 @@ _LOGIN_HTML = """<!DOCTYPE html>
   .btn:disabled { opacity:.6; cursor:default; }
   .msg { min-height:18px; margin-top:10px; font-size:13px; color:#fb7185; text-align:center; }
   .hint { font-size:12px; color:#7e93ae; margin-top:14px; line-height:1.6; }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="light"] body { background:#eef2f8; color:#1f2937; }
+  :root[data-theme="light"] body::before {
+    background:radial-gradient(46rem 28rem at 78% -10%, rgba(56,189,248,.16), transparent 62%),
+               radial-gradient(42rem 26rem at -8% 18%, rgba(167,139,250,.13), transparent 60%),
+               radial-gradient(34rem 22rem at 55% 115%, rgba(34,211,238,.08), transparent 62%); }
+  :root[data-theme="light"] .card { background:linear-gradient(155deg, rgba(255,255,255,.90), rgba(255,255,255,.56)), rgba(255,255,255,.72);
+    border-color:rgba(31,58,99,.14); backdrop-filter:blur(22px) saturate(145%); -webkit-backdrop-filter:blur(22px) saturate(145%);
+    box-shadow:0 18px 44px rgba(31,58,99,.10), inset 0 1px 0 rgba(255,255,255,.88), inset 0 -1px 0 rgba(31,58,99,.04); }
+  :root[data-theme="light"] .lang { background:rgba(255,255,255,.75); border-color:rgba(31,58,99,.20); color:#5f6d80; }
+  :root[data-theme="light"] .lang:hover { border-color:#1f6fb2; color:#1f6fb2; }
+  :root[data-theme="light"] h1 { color:#172a45; }
+  :root[data-theme="light"] .sub,
+  :root[data-theme="light"] .hint { color:#5f6d80; }
+  :root[data-theme="light"] .tabs { background:rgba(31,58,99,.05); border-color:rgba(31,58,99,.14); }
+  :root[data-theme="light"] .tabs button { color:#5f6d80; }
+  :root[data-theme="light"] .tabs button.on { background:linear-gradient(135deg,#1f6fb2,#6a2fd0); color:#fff; }
+  :root[data-theme="light"] label { color:#33475e; }
+  :root[data-theme="light"] input { background:rgba(255,255,255,.85); border-color:rgba(31,58,99,.22);
+    color:#1f2937; color-scheme:light; }
+  :root[data-theme="light"] input:focus { border-color:#1f6fb2; box-shadow:0 0 0 3px rgba(31,111,178,.14); }
+  :root[data-theme="light"] .btn { background:linear-gradient(135deg,#1f6fb2,#3b8fd4); color:#fff; }
+  :root[data-theme="light"] .msg { color:#c0392b; }
 </style>
 </head>
 <body>
 <div class="card">
   <button id="langToggle" class="lang" type="button" title="Language">EN</button>
+  <button id="themeToggle" class="lang" type="button" title="Theme" style="right:56px">☾</button>
   <h1 data-i18n="站点流量统计">站点流量统计</h1>
   <div class="sub" data-i18n="请登录后访问分析看板">请登录后访问分析看板</div>
   <div class="tabs" id="tabs">
@@ -3236,6 +3263,15 @@ document.getElementById('langToggle').onclick=function(){
   LANG = (LANG==='en') ? 'zh' : 'en';
   localStorage.setItem('sa_lang', LANG);
   applyLoginI18n();
+};
+var themeBtn = document.getElementById('themeToggle');
+function syncThemeBtn(){ themeBtn.textContent = (document.documentElement.getAttribute('data-theme')==='light') ? '☀' : '☾'; }
+syncThemeBtn();
+themeBtn.onclick=function(){
+  var next = (document.documentElement.getAttribute('data-theme')==='light') ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try{ localStorage.setItem('sa_theme', next); }catch(e){}
+  syncThemeBtn();
 };
 function setMode(m){
   if(m==='reg' && !SA_CONF.reg) m='login';   /* 注册已关闭时不允许切到注册页签 */

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>设置中心 · Site Analytics</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='light'?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
 <link rel="stylesheet" href="static/settings.css?v=__VER__">
 </head>
 <body>
@@ -16,6 +17,7 @@
     <div class="s-top-right">
       <span class="s-acct"><b id="meName">—</b><em id="meRole"></em></span>
       <a class="s-top-link" href="/" data-i18n="返回看板">返回看板</a>
+      <button class="s-top-btn" id="btnTheme" type="button" data-act="theme" title="主题" aria-label="主题">☾</button>
       <button class="s-top-btn" id="btnLogout" type="button" data-i18n="退出登录">退出登录</button>
     </div>
   </div>
