@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.11.1"
+VERSION = "1.11.2"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -3139,12 +3139,13 @@ _LOGIN_HTML = """<!DOCTYPE html>
           background:#ffffff; border:1px solid #e8e2d9; border-radius:16px;
           padding:32px; backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
           box-shadow:0 4px 12px rgba(40,32,20,.03), 0 12px 28px rgba(40,32,20,.05); }
-  :root[data-theme="dark"] .card { background:#111827; border-color:#1f2937;
-          box-shadow:0 2px 4px rgba(0,0,0,.24), 0 8px 16px rgba(0,0,0,.32); }
+  :root[data-theme="dark"] .card { background:#111827; border-color:#1f2937; border-radius:12px;
+          box-shadow:0 1px 3px rgba(0,0,0,.40), 0 4px 12px rgba(0,0,0,.30); }
   .lang { position:absolute; top:14px; right:14px; padding:3px 10px; border:1px solid #dcd4c8;
           background:#fff; border-radius:8px; cursor:pointer; font-size:12px; color:#6b6862; }
   .lang:hover { border-color:#4a9d9a; color:#4a9d9a; }
-  :root[data-theme="dark"] .lang { background:transparent;border-color:#505050;color:#a19f9d }
+  :root[data-theme="dark"] .lang { background:transparent;border-color:#374151;color:#9ca3af }
+  :root[data-theme="dark"] .lang:hover{border-color:#60a5fa;color:#60a5fa}
   h1 { font-size:22px; margin:0 0 4px; color:#2b2a27; font-weight:700; }
   .sub { font-size:12.5px; color:#6b6862; margin-bottom:18px; }
   .tabs { display:flex; gap:4px; margin-bottom:16px; background:#f5f2ec;
@@ -3168,10 +3169,13 @@ _LOGIN_HTML = """<!DOCTYPE html>
   :root[data-theme="dark"] .sub,:root[data-theme="dark"] .hint{color:#a19f9d}
   :root[data-theme="dark"] .tabs{background:#1f2937;border-color:#1f2937} :root[data-theme="dark"] .tabs button.on{background:#374151;color:#60a5fa;box-shadow:none}
   :root[data-theme="dark"] .tabs button{color:#a19f9d}
-  :root[data-theme="dark"] input{background:#1f2937;border-color:#374151;color:#f3f4f6;color-scheme:dark}
+  :root[data-theme="dark"] input{background:#1f2937;border-color:#374151;color:#f3f4f6;color-scheme:dark;border-radius:8px}
   :root[data-theme="dark"] input:focus{box-shadow:0 0 0 3px rgba(59,130,246,.22);border-color:#60a5fa}
-  :root[data-theme="dark"] .msg{color:#ff99a4}
+  :root[data-theme="dark"] .btn{background:#2563eb;border-color:#2563eb;border-radius:8px;box-shadow:0 2px 6px rgba(37,99,235,.30)}
+  :root[data-theme="dark"] .btn:hover{background:#1d4ed8}
+  :root[data-theme="dark"] .msg{color:#f87171}
   :focus-visible{outline:2px solid #4a9d9a;outline-offset:2px}
+  :root[data-theme="dark"] :focus-visible{outline-color:#60a5fa}
 </style>
 </head>
 <body>

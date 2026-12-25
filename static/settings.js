@@ -494,9 +494,11 @@
     }
     var navs = document.querySelectorAll('.s-nav-i');
     for (var j = 0; j < navs.length; j++) navs[j].addEventListener('click', function () { setTimeout(markNav, 0); });
+    window.addEventListener('hashchange', markNav);
   }
   function init() {
     try { applyI18n(); document.title = t('设置中心') + ' · Site Analytics'; } catch (e) {}
+    markNav();
     bind();
     refreshDeployCode();
     req('/api/me').then(function (j) {
