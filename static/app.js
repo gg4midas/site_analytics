@@ -91,12 +91,12 @@ function toggleTheme(){
 }
 function chartPal(){
   return currentTheme==='dark'
-    ? {pv:'#4cc2ff',uv:'#a19f9d',text:'#a19f9d',axis:'#a19f9d',axisLine:'#505050',split:'rgba(255,255,255,.10)',
-       pvSoft:'rgba(76,194,255,.22)',uvSoft:'rgba(161,159,157,.22)',tipBg:'rgba(43,43,43,.94)',
-       tipBorder:'#505050',tipText:'#f3f2f1',empty:'#a19f9d'}
-    : {pv:'#0078d4',uv:'#005a9e',text:'#605e5c',axis:'#605e5c',axisLine:'#d1d1d1',split:'#e1dfdd',
-       pvSoft:'rgba(0,120,212,.22)',uvSoft:'rgba(0,90,158,.22)',tipBg:'rgba(255,255,255,.94)',
-       tipBorder:'#e1dfdd',tipText:'#201f1e',empty:'#605e5c'};
+    ? {pv:'#5bb8b4',uv:'#e8b86d',text:'#b0a99e',axis:'#b0a99e',axisLine:'#4d4942',split:'rgba(255,255,255,.10)',
+       pvSoft:'rgba(91,184,180,.22)',uvSoft:'rgba(232,184,109,.22)',tipBg:'rgba(38,37,34,.95)',
+       tipBorder:'#4d4942',tipText:'#f3efe8',empty:'#b0a99e'}
+    : {pv:'#4a9d9a',uv:'#e8b86d',text:'#6b6862',axis:'#6b6862',axisLine:'#dcd4c8',split:'#f0ece5',
+       pvSoft:'rgba(74,157,154,.22)',uvSoft:'rgba(232,184,109,.22)',tipBg:'rgba(255,255,255,.95)',
+       tipBorder:'#e8e2d9',tipText:'#2b2a27',empty:'#6b6862'};
 }
 /* 顶栏账户下拉（v1.8 收纳：用户名 / 用户管理 / 改密码 / 退出） */
 function toggleUserMenu(ev){
@@ -258,8 +258,8 @@ function applyChartTheme(c){
     backgroundColor:'transparent',
     textStyle:{color:P.text},
     color:currentTheme==='dark'
-      ? ['#4cc2ff','#2896d6','#0078d4','#a19f9d','#8a8886','#605e5c','#ffb900','#ff99a4','#6bda7a']
-      : ['#0078d4','#5c9ce6','#a6c8ee','#605e5c','#8a8886','#c8c6c4','#ffb900','#d13438','#107c10'],
+      ? ['#5bb8b4','#6b8e8e','#e8b86d','#c17767','#b0a99e','#8c857a','#74c9c5','#e08f7e','#8ec7a1']
+      : ['#4a9d9a','#6b8e8e','#e8b86d','#c17767','#9a958d','#c9c1b5','#7ec0bd','#d99d90','#e5c78e'],
     grid:{left:48,right:28,top:30,bottom:30},
     tooltip:{backgroundColor:P.tipBg,borderColor:P.tipBorder,textStyle:{color:P.tipText},
              extraCssText:currentTheme==='dark' ? 'box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px);border-radius:8px;'
@@ -1041,6 +1041,14 @@ function renderOverview(d){ var P=chartPal();
     applyBlockedNoteState();   // 按 blockedNoteExpanded 重新应用显隐/箭头/aria/hint，不重置折叠状态
   }
 
+  var tsEl=document.getElementById('trendStats');
+  if(tsEl){
+    var pvs=(daily||[]).map(function(x){return Number(x.pv)||0;});
+    var pk=pvs.length?Math.max.apply(null,pvs):0;
+    var av=pvs.length?Math.round(pvs.reduce(function(a,b){return a+b;},0)/pvs.length):0;
+    var lo=pvs.length?Math.min.apply(null,pvs):0;
+    tsEl.innerHTML='<span>'+t('峰值')+'<b>'+pk+'</b></span><span>'+t('均值')+'<b>'+av+'</b></span><span>'+t('最低')+'<b>'+lo+'</b></span>';
+  }
   var c1=initChart('chartTrend');
   if(c1){
     var xData = daily.map(function(x){ return isHourly ? x.label : x.date.substring(5); });

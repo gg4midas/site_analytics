@@ -287,7 +287,10 @@ var I18N_EN = {
 "当前":"Current",
 "趋势（PV / UV）":"Trend (PV / UV)",
 "暂无站点数据":"No site data yet",
-"点击切换到该站点":"Click to switch to this site"
+"点击切换到该站点":"Click to switch to this site",
+"峰值":"Peak",
+"均值":"Average",
+"最低":"Low"
 };
 /* 窄屏短标签（v1.8 顶栏）：时间范围下拉在 ≤760px 时用短文案，保证主控与工具条同排不换行 */
 var I18N_SHORT_ZH = {'今天':'今天','昨天':'昨天','过去2天':'2天','过去7天':'7天','过去14天':'14天',

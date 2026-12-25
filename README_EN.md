@@ -19,7 +19,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 
 ## Features
 
-- **Fluent Design UI with dark/light toggle**: Microsoft Fluent-inspired with tuned palette - primary blue `#0078d4` (dark accent `#4cc2ff`), page `#f3f2f1` / `#201f1e`, acrylic panels `rgba(255,255,255,.70)` + `blur(20px)`, restrained radii (2px buttons/inputs, 8px cards), dual-layer elevation shadows and 2px focus rings; semantic-only status colors, persisted theme and theme-matched ECharts palette.
+- **Warm Dashboard UI with dark/light toggle**: warm cream `#faf8f5` + teal `#4a9d9a` (dark warm night `#1c1b19` + `#5bb8b4`), white 16px cards with soft dual-layer shadows, 12px flat primary buttons and a segmented nav bar, terracotta `#c17767` / honey `#e8b86d` accents; trend peak/average/low strip, persisted theme and theme-matched ECharts palette.
 - **Real-visitor metrics**: PV, unique visitors (UV), sessions, bounce rate, average time on site, pages per visitor.
 - **Dimension analysis**: Top pages, referrer domains, device distribution, browser distribution, OS distribution.
 - **Real-time monitoring**: Recent visitor flow, dashboard polls and refreshes every 5 seconds.

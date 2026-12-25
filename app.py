@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.10.0"
+VERSION = "1.10.1"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -3133,45 +3133,45 @@ _LOGIN_HTML = """<!DOCTYPE html>
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
          font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-         background:#f3f2f1; color:#201f1e; position:relative; }
-  :root[data-theme="dark"] body { background:#201f1e; color:#f3f2f1; color-scheme:dark; }
+         background:#faf8f5; color:#2b2a27; position:relative; }
+  :root[data-theme="dark"] body { background:#1c1b19; color:#f3efe8; color-scheme:dark; }
   .card { position:relative; z-index:1; width:372px; max-width:92vw;
-          background:rgba(255,255,255,.70); border:1px solid rgba(255,255,255,.30); border-radius:8px;
+          background:#ffffff; border:1px solid #e8e2d9; border-radius:16px;
           padding:32px; backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
-          box-shadow:0 2px 4px rgba(0,0,0,.04), 0 8px 16px rgba(0,0,0,.08); }
-  :root[data-theme="dark"] .card { background:rgba(43,43,43,.72); border-color:#3b3a39;
+          box-shadow:0 4px 12px rgba(40,32,20,.03), 0 12px 28px rgba(40,32,20,.05); }
+  :root[data-theme="dark"] .card { background:#262522; border-color:#3b3833;
           box-shadow:0 2px 4px rgba(0,0,0,.24), 0 8px 16px rgba(0,0,0,.32); }
-  .lang { position:absolute; top:14px; right:14px; padding:3px 10px; border:1px solid #d1d1d1;
-          background:#fff; border-radius:2px; cursor:pointer; font-size:12px; color:#605e5c; }
-  .lang:hover { border-color:#0078d4; color:#0078d4; }
+  .lang { position:absolute; top:14px; right:14px; padding:3px 10px; border:1px solid #dcd4c8;
+          background:#fff; border-radius:8px; cursor:pointer; font-size:12px; color:#6b6862; }
+  .lang:hover { border-color:#4a9d9a; color:#4a9d9a; }
   :root[data-theme="dark"] .lang { background:transparent;border-color:#505050;color:#a19f9d }
-  h1 { font-size:20px; margin:0 0 4px; color:#201f1e; font-weight:600; }
-  .sub { font-size:12.5px; color:#605e5c; margin-bottom:18px; }
-  .tabs { display:flex; gap:4px; margin-bottom:16px; background:#edebe9;
-          border:1px solid #e1dfdd; border-radius:2px; padding:3px; }
+  h1 { font-size:22px; margin:0 0 4px; color:#2b2a27; font-weight:700; }
+  .sub { font-size:12.5px; color:#6b6862; margin-bottom:18px; }
+  .tabs { display:flex; gap:4px; margin-bottom:16px; background:#f5f2ec;
+          border:1px solid #e8e2d9; border-radius:12px; padding:4px; }
   .tabs button { flex:1; padding:7px 0; border:0; background:transparent; border-radius:2px;
-                 cursor:pointer; font-size:14px; color:#605e5c; font-family:inherit; }
-  .tabs button.on { background:#0078d4; color:#fff; font-weight:600; }
-  label { display:block; font-size:13px; margin:10px 0 4px; color:#201f1e; }
-  input { width:100%; padding:9px 10px; border:1px solid #d1d1d1; border-radius:2px; font-size:14px;
-          background:#fff; color:#201f1e; font-family:inherit; outline:none; color-scheme:light; }
-  input:focus { border-color:#0078d4; box-shadow:0 0 0 2px #fff,0 0 0 4px #0078d4; }
-  .btn { width:100%; margin-top:16px; padding:10px 0; border:1px solid #0078d4; border-radius:2px;
-         background:#0078d4; color:#fff; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit;
-         box-shadow:0 2px 4px rgba(0,120,212,.30); transition:background 150ms ease-out,transform 150ms ease-out; }
-  .btn:hover { background:#106ebe; transform:translateY(-2px); }
+                 cursor:pointer; font-size:14px; color:#6b6862; font-family:inherit; }
+  .tabs button.on { background:#ffffff; color:#4a9d9a; font-weight:600; box-shadow:0 2px 8px rgba(40,32,20,.08); }
+  label { display:block; font-size:12px; margin:12px 0 5px; color:#6b6862; letter-spacing:.04em; }
+  input { width:100%; padding:9px 10px; border:1px solid #dcd4c8; border-radius:10px; font-size:14px;
+          background:#fff; color:#2b2a27; font-family:inherit; outline:none; color-scheme:light; }
+  input:focus { border-color:#4a9d9a; box-shadow:0 0 0 3px rgba(74,157,154,.18); }
+  .btn { width:100%; margin-top:16px; padding:10px 0; border:1px solid #4a9d9a; border-radius:12px;
+         background:#4a9d9a; color:#fff; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit;
+         box-shadow:0 6px 16px rgba(74,157,154,.25); transition:background 150ms ease-out,transform 150ms ease-out; }
+  .btn:hover { background:#3d8785; transform:translateY(-2px); }
   .btn:active { transform:scale(.97); box-shadow:none; }
   .btn:disabled { opacity:.6; cursor:default; transform:none; }
-  .msg { min-height:18px; margin-top:10px; font-size:13px; color:#d13438; text-align:center; }
+  .msg { min-height:18px; margin-top:10px; font-size:13px; color:#c17767; text-align:center; }
   .hint { font-size:12px; color:#8a8886; margin-top:14px; line-height:1.6; }
-  :root[data-theme="dark"] h1,:root[data-theme="dark"] label{color:#f3f2f1}
+  :root[data-theme="dark"] h1{color:#f3efe8} :root[data-theme="dark"] label{color:#b0a99e}
   :root[data-theme="dark"] .sub,:root[data-theme="dark"] .hint{color:#a19f9d}
-  :root[data-theme="dark"] .tabs{background:#292929;border-color:#3b3a39}
+  :root[data-theme="dark"] .tabs{background:#2e2c28;border-color:#3b3833} :root[data-theme="dark"] .tabs button.on{background:#36342f;color:#5bb8b4;box-shadow:none}
   :root[data-theme="dark"] .tabs button{color:#a19f9d}
-  :root[data-theme="dark"] input{background:#2b2b2b;border-color:#505050;color:#f3f2f1;color-scheme:dark}
-  :root[data-theme="dark"] input:focus{box-shadow:0 0 0 2px #201f1e,0 0 0 4px #4cc2ff;border-color:#4cc2ff}
+  :root[data-theme="dark"] input{background:#2e2c28;border-color:#4d4942;color:#f3efe8;color-scheme:dark}
+  :root[data-theme="dark"] input:focus{box-shadow:0 0 0 3px rgba(91,184,180,.20);border-color:#5bb8b4}
   :root[data-theme="dark"] .msg{color:#ff99a4}
-  :focus-visible{outline:2px solid #0078d4;outline-offset:2px}
+  :focus-visible{outline:2px solid #4a9d9a;outline-offset:2px}
 </style>
 </head>
 <body>
