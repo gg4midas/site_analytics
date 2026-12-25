@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.11.3"
+VERSION = "1.11.4"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -3127,6 +3127,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>登录 · 站点流量统计</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234a9d9a'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' fill='white' text-anchor='middle'%3ESA%3C/text%3E%3C/svg%3E">
 <script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
 <style>
   :root { color-scheme: light; }
@@ -3318,8 +3319,8 @@ document.getElementById('f').onsubmit=function(e){
 };
 applyLoginI18n();
 applyRegAvailability();
-// 已登录则直接进入看板
-fetch('/api/me').then(function(r){ if(r.ok) location.replace('/'); }).catch(function(){});
+// 已登录则直接进入看板（登录态由服务端注入 SA_CONF.authed，避免未登录时 /api/me 401 控制台噪音）
+if(SA_CONF.authed) location.replace('/');
 </script>
 </body>
 </html>"""
@@ -3343,6 +3344,9 @@ class Handler(BaseHTTPRequestHandler):
         # 避免异常路径未提交事务一直持有写锁（直到循环 GC）导致埋点写入静默失败。
         try:
             return BaseHTTPRequestHandler.handle_one_request(self)
+        except (BrokenPipeError, ConnectionResetError):
+            # 客户端提前断开（含健康探针）属正常现象，静默收尾，避免堆栈刷屏 app.log
+            self.close_connection = True
         finally:
             _close_tracked_db_conns()
 
@@ -3453,19 +3457,24 @@ class Handler(BaseHTTPRequestHandler):
                         _gzip_cache[gkey] = gdata
                 data = gdata
                 etag = etag[:-1] + '-g"'
+            # v1.11.4：带 ?v=VERSION 的静态资源发 1 年 immutable（发版即换 URL）；
+            # 其余静态仍按 cache_seconds，单一权威 Cache-Control 由应用输出，反代不再追加
+            cache_hdr = ('public, max-age=31536000, immutable'
+                         if 'v=' in urlparse(self.path).query
+                         else 'public, max-age=%d' % cache_seconds)
             head = getattr(self, '_head_mode', False)
             inm = self.headers.get('If-None-Match', '')
             if inm and inm == etag:
                 self.send_response(304)
                 self.send_header('ETag', etag)
-                self.send_header('Cache-Control', 'public, max-age=%d' % cache_seconds)
+                self.send_header('Cache-Control', cache_hdr)
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
             self.send_response(200)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(data)))
-            self.send_header('Cache-Control', 'public, max-age=%d' % cache_seconds)
+            self.send_header('Cache-Control', cache_hdr)
             self.send_header('ETag', etag)
             if etag.endswith('-g"'):
                 self.send_header('Content-Encoding', 'gzip')
@@ -3956,11 +3965,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == '/login':
-            # v1.8.6：把「是否开放自助注册」下发给前端，关闭时登录页不渲染注册页签
-            login_html = _LOGIN_HTML
-            if not ALLOW_REGISTER:
-                login_html = login_html.replace('var SA_CONF={"reg":true};',
-                                                'var SA_CONF={"reg":false};')
+            # v1.8.6：把「是否开放自助注册」下发给前端，关闭时登录页不渲染注册页签；
+            # v1.11.4：同时注入登录态，前端无需再请求 /api/me（消除未登录 401 噪音）
+            authed = bool(self._current_user())
+            conf = 'var SA_CONF={"reg":%s,"authed":%s};' % (
+                'true' if ALLOW_REGISTER else 'false', 'true' if authed else 'false')
+            login_html = _LOGIN_HTML.replace('var SA_CONF={"reg":true};', conf)
             self._send_html(login_html)
             return
 

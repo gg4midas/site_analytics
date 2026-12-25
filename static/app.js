@@ -30,17 +30,7 @@ var exportEnabled = false;
 /* 加载态 + 模态无障碍 (v1.4.2) */
 function setLoading(on){ document.body.classList.toggle('loading', !!on); }
 document.addEventListener('keydown', function(e){
-  var m=document.getElementById('siteModal');
-  var um=document.getElementById('userModal');
   if(e.key==='Escape'){ closeUserMenu(); }   // 顶栏账户下拉（v1.8）
-  if(e.key==='Escape' && um && um.style.display!=='none'){ closeUsers(); return; }
-  if(e.key==='Escape' && m && m.style.display!=='none'){ closeSiteManager(); return; }
-  if(e.key!=='Tab' || !m || m.style.display==='none') return;
-  var f=m.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-  if(!f.length) return;
-  var first=f[0], last=f[f.length-1];
-  if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
-  else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
 });
 
 function switchLang(lang){
@@ -65,7 +55,7 @@ function switchLang(lang){
   populateVisitorSourceFilter();
 }
 var ECHARTS_OK = (typeof echarts !== 'undefined');
-/* v1.10.2 玻璃拟态支持深色 / 浅色切换（localStorage.sa_theme，默认深色） */
+/* 深色 / 浅色切换（localStorage.sa_theme，默认浅色） */
 var currentTheme = (function(){
   try{ return localStorage.getItem('sa_theme')==='dark' ? 'dark' : 'light'; }
   catch(e){ return 'dark'; }
@@ -143,8 +133,6 @@ var visitorTimer = null;
 var expandedVisitors = {};
 var dashTimer = null;
 var autoRefreshPaused = false;   // 展开访客详情或打开弹窗时暂停自动刷新
-var blockedData = null;          // 已屏蔽访客缓存（站点管理弹窗折叠展示）
-var blockedExpanded = false;      // 已屏蔽访客列表是否展开（站点管理弹窗）
 var blockedNoteExpanded = false;  // 概览「被软屏蔽」说明详情是否展开（与上面的访客列表相互独立）
 var lastRefreshAt = 0;
 // F7：请求竞态守卫。切站点/区间时旧响应若晚到，不能覆盖新站点的数据。
@@ -152,7 +140,7 @@ var _reqSeq = {stats:0, visitors:0, recent:0, months:0};
 function nextSeq(kind){ _reqSeq[kind] = (_reqSeq[kind] || 0) + 1; return _reqSeq[kind]; }
 
 /* F6：事件委托 —— 所有 data-act 元素统一分发（替代原先 47 处内联 onclick）。
-   移除内联事件后，CSP 可以收紧为 script-src 'self'，不再依赖 'unsafe-inline'。 */
+   登录页与主题预置脚本仍含 inline script，CSP 暂需保留 'unsafe-inline'。 */
 document.addEventListener('click', function(e){
   var src = e.target;
   if(!src || !src.closest) return;
@@ -165,7 +153,6 @@ document.addEventListener('click', function(e){
   if(act === 'filter') e.preventDefault();  // href="#" 避免跳到页首
   switch(act){
     case 'open-settings': location.href = apiUrl('/settings'); break;
-    case 'site-manager': location.href = apiUrl('/settings#sites'); break;
     case 'apply-range': applyCustomRange(); break;
     case 'refresh': manualRefresh(); break;
     case 'lang': switchLang(SA_LANG==='en'?'zh':'en'); break;
@@ -186,35 +173,14 @@ document.addEventListener('click', function(e){
     case 'tab': switchTab(a1); break;
     case 'blocked-note': toggleBlockedNote(); break;
     case 'inquiry': toggleInquiryFilter(); break;
-    case 'close-site': closeSiteManager(); break;
-    case 'copy': copyText(a1); break;
-    case 'add-site': addSite(); break;
-    case 'save-retention': saveRetention(); break;
-    case 'cleanup': cleanupNow(); break;
-    case 'save-lead': saveLeadPatterns(); break;
-    case 'reset-lead': resetLeadPatterns(); break;
-    case 'save-tz': saveTimezone(); break;
-    case 'save-export': saveExportSetting(); break;
-    case 'delete-visitor': deleteVisitorData(); break;
     case 'export-visitors': exportCsv('visitors'); break;
     case 'export-daily': exportCsv('daily'); break;
-    case 'blocked': toggleBlocked(); break;
-    case 'close-users': closeUsers(); break;
-    case 'create-user': createUser(); break;
     case 'perfdev': clickPerfDevice(a1, el); break;
     case 'more-visitors': loadMoreVisitors(); break;
     case 'visitor': toggleVisitor(i, a2); break;
-    case 'unblock': unblockVisitor(a1); break;
     case 'geo': toggleGeo(i); break;
     case 'filter': applyFilterFromEl(el); break;
     case 'clear-filter': clearFilter(); break;
-    case 'move': moveSite(i, parseInt(a2, 10)); break;
-    case 'delete-site': deleteSiteByIdx(i); break;
-    case 'regen-key': regenSiteKey(i); break;
-    case 'user-role': userSetRole(a1, a2); break;
-    case 'user-status': userSetStatus(a1, a2); break;
-    case 'user-reset-pwd': userResetPwd(a1); break;
-    case 'user-delete': userDelete(a1); break;
   }
 });
 
@@ -1405,64 +1371,9 @@ function toggleVisitor(idx, vid){
   checkAutoRefreshPause();
 }
 
-function unblockVisitor(vid){
-  if(!vid) return;
-  fetch(apiUrl('/api/admin/unblock'), {method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({visitor:vid})})
-    .then(function(r){return r.json();})
-    .then(function(res){
-      if(res.status){ loadBlocked(); }
-      else { alert(t('恢复失败：')+(res.error||t('未知错误'))); }
-    }).catch(function(e){ alert(t('请求失败，请重试')); });
-}
 
-function loadBlocked(){
-  var cntEl=document.getElementById('blockedCount');
-  fetch(apiUrl('/api/admin/blocked'+(currentSite?('?site='+encodeURIComponent(currentSite)):'')))
-    .then(function(r){return r.json();})
-    .then(function(res){
-      safeCall(function(){
-        if(!res.status){ if(cntEl) cntEl.textContent='0'; return; }
-        blockedData = res.data||[];
-        if(cntEl) cntEl.textContent = String(blockedData.length);
-        if(blockedExpanded) renderBlocked();
-      });
-    }).catch(function(e){ if(cntEl) cntEl.textContent='0'; });
-}
 
-function renderBlocked(){
-  var el=document.getElementById('blockedList');
-  if(!el) return;
-  var rows = blockedData||[];
-  if(!rows.length){ el.innerHTML='<div class="retention-note">'+t('暂无被屏蔽的访客。')+'</div>'; return; }
-  var h='';
-  for(var i=0;i<rows.length;i++){
-    var b=rows[i];
-    var vidEsc=attrJsArg(b.visitor);
-    var when=b.created?fmtTs(b.created):'';
-    h+='<div class="blocked-item"><div class="bi-main">'+
-      '<div class="mono">'+shortId(b.visitor)+(b.site?(' · '+escapeHtml(b.site)):'')+'</div>'+
-      '<div class="bi-isp">'+(b.isp?escapeHtml(b.isp)+' ':'')+(b.asn?'<span class="seg-tag">AS'+escapeHtml(String(b.asn))+'</span> · ':'· ')+(b.reason?escapeHtml(b.reason):t('手动屏蔽'))+(when?(' · '+when):'')+'</div>'+
-      '</div><button class="mini adm" data-act="unblock" data-a1="'+vidEsc+'">'+t('恢复')+'</button></div>';
-  }
-  el.innerHTML=h;
-}
 
-function toggleBlocked(){
-  blockedExpanded = !blockedExpanded;
-  var el=document.getElementById('blockedList');
-  var arrow=document.getElementById('blockedArrow');
-  var label=document.getElementById('blockedLabel');
-  if(!el||!arrow||!label) return;
-  if(blockedExpanded){
-    el.style.display='block';
-    arrow.textContent='▾'; label.textContent=t('收起已屏蔽访客');
-    if(blockedData===null){ loadBlocked(); } else { renderBlocked(); }
-  } else {
-    el.style.display='none';
-    arrow.textContent='▸'; label.textContent=t('展开已屏蔽访客');
-  }
-}
 
 function fmtTs(ms){
   try{ var d=new Date(ms); var p=function(n){return (n<10?'0':'')+n;};
@@ -1931,7 +1842,7 @@ function switchTab(tab){
   updateHashForTab(tab);
 }
 function checkAutoRefreshPause(){
-  // 展开任意访客详情，或任一弹窗打开时暂停自动刷新（原来只检查 siteModal）
+  // 展开任意访客详情，或任一弹窗打开时暂停自动刷新
   var hasExpanded = Object.keys(expandedVisitors).length > 0;
   var modalOpen = false;
   var modals = document.querySelectorAll('.modal');
@@ -1944,32 +1855,6 @@ function checkAutoRefreshPause(){
 window.addEventListener('resize', function(){ for(var k in charts){ if(charts[k]) charts[k].resize(); } moveNavIsland(); });
 
 // ---------------- 站点管理 ----------------
-function openSiteManager(){ document.getElementById('siteModal').style.display='flex'; fillDeployCode(); loadManagedSites(); loadRetentionSettings(); blockedExpanded=false; var bl=document.getElementById('blockedList'); if(bl) bl.style.display='none'; var ba=document.getElementById('blockedArrow'); if(ba) ba.textContent='▸'; var bl2=document.getElementById('blockedLabel'); if(bl2) bl2.textContent=t('展开已屏蔽访客'); loadBlocked(); checkAutoRefreshPause(); var xb=document.querySelector('#siteModal .x'); if(xb) xb.focus(); }
-function closeSiteManager(){ document.getElementById('siteModal').style.display='none'; checkAutoRefreshPause(); }
-function loadRetentionSettings(){
-  fetch(apiUrl('/api/admin/settings'))
-    .then(function(r){ return r.json(); })
-    .then(function(res){
-      safeCall(function(){
-        if(res.status){
-          var inp=document.getElementById('retentionDays');
-          if(inp && res.retention_days) inp.value=res.retention_days;
-          var lp=document.getElementById('leadPatterns');
-          if(lp){
-            if(res.lead_patterns && res.lead_patterns.length){
-              lp.value = res.lead_patterns.join('\n');
-            } else { lp.value=''; }
-          }
-          var tz=document.getElementById('tzOffset');
-          if(tz && res.timezone_offset!=null) tz.value=res.timezone_offset;
-          var chk=document.getElementById('exportEnabledChk');
-          exportEnabled = !!res.export_enabled;
-          if(chk) chk.checked = exportEnabled;
-          applyExportUi();
-        }
-      });
-    }).catch(function(e){ console.error(e); });
-}
 /* ---------------- 数据合规：CSV 导出开关 + DSR 按访客硬删 ---------------- */
 function applyExportUi(){
   var on = !!(exportEnabled && currentUser && currentUser.role === 'admin');
@@ -1991,50 +1876,6 @@ function loadExportSetting(){
         applyExportUi();
       }
     }).catch(function(){});
-}
-function saveExportSetting(){
-  var chk=document.getElementById('exportEnabledChk');
-  var on = !!(chk && chk.checked);
-  var out=document.getElementById('exportResult');
-  fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({export_enabled: on})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){
-        exportEnabled = !!(res.data && res.data.export_enabled);
-        if(chk) chk.checked = exportEnabled;
-        applyExportUi();
-        if(out) out.textContent = exportEnabled ? t('已开启 CSV 导出') : t('已关闭 CSV 导出');
-        setTip(exportEnabled ? t('已开启 CSV 导出（管理员可在访客页 / 概览页导出）') : t('已关闭 CSV 导出'));
-      } else {
-        if(out) out.textContent = t('保存失败');
-        setTip(t('保存失败：')+(res.error||t('未知错误')), true);
-      }
-    }); })
-    .catch(function(e){ setTip(t('保存失败：')+e, true); });
-}
-function deleteVisitorData(){
-  var inp=document.getElementById('dsrVisitorId');
-  var vid = inp ? (inp.value||'').trim() : '';
-  var out=document.getElementById('dsrResult');
-  if(!vid){ setTip(t('请输入完整访客 ID'), true); return; }
-  if(!confirm(t('确定硬删除访客「{n}」在全部站点的所有事件与屏蔽记录？此操作不可恢复。', vid))){ return; }
-  fetch(apiUrl('/api/admin/delete-visitor'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({visitor: vid})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){
-        var m = t('已删除 {n} 条事件、{m} 条屏蔽记录', {n: res.deleted_events||0, m: res.deleted_blocked||0});
-        if(out) out.textContent = m;
-        setTip(m);
-        if(inp) inp.value='';
-        if(typeof loadData==='function') loadData();
-      } else {
-        if(out) out.textContent = t('删除失败');
-        setTip(t('删除失败：')+(res.error||t('未知错误')), true);
-      }
-    }); })
-    .catch(function(e){ setTip(t('删除失败：')+e, true); });
 }
 function exportCsv(type){
   if(!currentSite){ setTip(t('请先选择站点'), true); return; }
@@ -2063,218 +1904,6 @@ function exportCsv(type){
     })
     .catch(function(e){ setTip(t('导出失败：')+(e.message||e), true); });
 }
-function saveLeadPatterns(){
-  var lp=document.getElementById('leadPatterns');
-  var patterns = lp ? lp.value.split('\n') : [];
-  fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({lead_patterns:patterns})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      var r=document.getElementById('leadResult');
-      if(res.status){ if(r) r.textContent=t('已保存设置。'); }
-      else { if(r) r.textContent=t('保存失败'); setTip(t('保存失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('保存失败：')+e, true); });
-}
-function resetLeadPatterns(){
-  var lp=document.getElementById('leadPatterns');
-  if(lp) lp.value='';
-  fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({lead_patterns:[]})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      var r=document.getElementById('leadResult');
-      if(res.status){
-        if(r) r.textContent=t('已保存设置。');
-        if(lp) lp.value='';
-      } else { if(r) r.textContent=t('保存失败'); }
-    }); })
-    .catch(function(e){ console.error(e); });
-}
-function saveTimezone(){
-  var tz=document.getElementById('tzOffset');
-  var off = tz ? parseFloat(tz.value) : NaN;
-  if(isNaN(off) || off<-12 || off>14){ setTip(t('时区偏移应在 -12 ~ +14 之间'), true); return; }
-  fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({timezone_offset:off})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      var r=document.getElementById('tzResult');
-      if(res.status){ if(r) r.textContent=t('已保存设置。'); if(currentSite) loadData(); }
-      else { if(r) r.textContent=t('保存失败'); setTip(t('保存失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('保存失败：')+e, true); });
-}
-function saveRetention(){
-  var inp=document.getElementById('retentionDays');
-  var days=parseInt(inp.value,10);
-  if(!days || days<7 || days>3650){ setTip(t('保留天数需为 7–3650 之间的整数'), true); return; }
-  fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({retention_days:days})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      var r=document.getElementById('retentionResult');
-      if(res.status){ if(r) r.textContent=t('已保存：保留 {n} 天', days); setTip(t('已保存数据保留期为 {n} 天。', days)); }
-      else { if(r) r.textContent=t('保存失败'); setTip(t('保存失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('保存失败：')+e, true); });
-}
-function cleanupNow(){
-  var days=parseInt(document.getElementById('retentionDays').value,10);
-  var useDays = (days>=7 && days<=3650) ? days : null;
-  var target = useDays || '(当前保留期)';
-  // 合规：立即清理不可恢复，必须二次确认（原来点一下就直接删）
-  if(!confirm(t('确定清理超过保留期（{n} 天）的事件与屏蔽记录？此操作不可恢复。', target))){ return; }
-  fetch(apiUrl('/api/admin/settings'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cleanup_now:true, days: (useDays||undefined)})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      var r=document.getElementById('retentionResult');
-      if(res.status){ var n=(res.data&&res.data.deleted)||0; if(r) r.textContent=t('已清理 {n} 条过期事件', n); setTip(t('已清理 {n} 条过期事件', n)); }
-      else { if(r) r.textContent=t('清理失败'); setTip(t('清理失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('清理失败：')+e, true); });
-}
-function fillDeployCode(){ var el=document.getElementById('deployCode'); if(el) el.textContent=buildEmbedCode(); }
-function buildEmbedCode(siteKey){
-  var base = location.origin + BASE;
-  var code = '<script>\n(function(){\n'
-    + '  var s=document.createElement("script");\n'
-    + '  s.src="'+base+'/tracker.js'+(SA_VER?('?v='+encodeURIComponent(SA_VER)):'')+'";\n'
-    + '  s.defer=true;\n'
-    + '  s.setAttribute("data-endpoint","'+base+'/api/event");\n';
-  if(siteKey) code += '  s.setAttribute("data-id","'+siteKey+'");\n';
-  code += '  document.head.appendChild(s);\n'
-    + '})();\n<\/script>';
-  return code;
-}
-var managedSites=[];
-function loadManagedSites(){
-  fetch(apiUrl('/api/site'))
-    .then(function(r){ return r.json(); })
-    .then(function(res){
-      safeCall(function(){
-        managedSites = (res.status && res.sites) ? res.sites : [];
-        renderManagedSites();
-      });
-    }).catch(function(e){ console.error(e); });
-}
-function renderManagedSites(){
-  var el=document.getElementById('siteList');
-  if(!el) return;
-  if(!managedSites.length){
-    el.innerHTML='<div class="empty">'+t('还没有手动添加的站点。添加后会自动生成埋点代码，复制嵌入目标网站即可开始统计。')+'</div>';
-    return;
-  }
-  var h='';
-  for(var i=0;i<managedSites.length;i++){
-    var s=managedSites[i];
-    h+='<div class="site-item" draggable="true" data-idx="'+i+'"'
-      +' ondragstart="siteDragStart(event,'+i+')" ondragover="siteDragOver(event,'+i+')"'
-      +' ondrop="siteDrop(event,'+i+')" ondragend="siteDragEnd(event)">'
-      +'<div class="top">'
-      +'<div class="site-main"><span class="drag-handle" title="'+t('拖动排序')+'">⠿</span>'
-      +'<span class="name">'+escapeHtml(s.site)+'</span>'
-      +(s.label ? '<span class="label">'+escapeHtml(s.label)+'</span>' : '')+'</div>'
-      +'<div class="ops">'
-      +'<button class="mini arrow adm" title="'+t('上移')+'" data-act="move" data-a1="'+i+'" data-a2="-1"'+ (i===0?' disabled':'') +'>▲</button>'
-      +'<button class="mini arrow adm" title="'+t('下移')+'" data-act="move" data-a1="'+i+'" data-a2="1"'+ (i===managedSites.length-1?' disabled':'') +'>▼</button>'
-      +'<button class="mini danger adm" data-act="delete-site" data-a1="'+i+'">'+t('删除')+'</button>'
-      +'</div></div>'
-      +'<div class="code-box" style="margin-top:10px">'
-      +'<pre id="scode_'+i+'">'+escapeHtml(buildEmbedCode(s.site_key))+'</pre>'
-      +'<div class="code-actions">'
-      +'<button class="mini adm" data-act="copy" data-a1="scode_'+i+'">'+t('复制埋点代码')+'</button>'
-      +(s.site_key ? '' : '<button class="mini adm" data-act="regen-key" data-a1="'+i+'">'+t('启用令牌')+'</button>')
-      +'<button class="mini adm" data-act="regen-key" data-a1="'+i+'">'+t('重新生成令牌')+'</button>'
-      +'</div></div></div>';
-  }
-  el.innerHTML=h;
-}
-function moveSite(idx, delta){
-  var j=idx+delta;
-  if(j<0 || j>=managedSites.length) return;
-  var t=managedSites[idx]; managedSites[idx]=managedSites[j]; managedSites[j]=t;
-  renderManagedSites(); saveSiteOrder();
-}
-function deleteSiteByIdx(i){ if(managedSites[i]) deleteSite(managedSites[i].site); }
-function regenSiteKey(idx){
-  var s = managedSites[idx];
-  if(!s) return;
-  if(!confirm(t('确定重新生成「{n}」的部署令牌？\n生成后须用新代码重新嵌入该站点，旧令牌立即失效。', s.site))) return;
-  fetch(apiUrl('/api/site/key'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({site:s.site})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){
-        var i = managedSites.findIndex(function(x){ return x.site===res.site; });
-        if(i>=0) managedSites[i].site_key = res.site_key;
-        renderManagedSites();
-        setTip(t('已重新生成「{n}」的部署令牌，请用新代码重新嵌入。', res.site));
-      } else {
-        setTip(t('生成失败：')+(res.error||t('未知错误')), true);
-      }
-    }); })
-    .catch(function(e){ setTip(t('生成失败：')+e, true); });
-}
-var _siteDragFrom=-1;
-function siteDragStart(e,i){ _siteDragFrom=i; try{ e.dataTransfer.effectAllowed='move'; }catch(_){} var it=e.currentTarget; if(it) it.classList.add('dragging'); }
-function siteDragOver(e,i){ e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} }
-function siteDrop(e,i){ e.preventDefault(); if(_siteDragFrom<0 || _siteDragFrom===i) return; var m=managedSites.splice(_siteDragFrom,1)[0]; managedSites.splice(i,0,m); _siteDragFrom=-1; renderManagedSites(); saveSiteOrder(); }
-function siteDragEnd(e){ _siteDragFrom=-1; var els=document.querySelectorAll('.site-item.dragging'); for(var k=0;k<els.length;k++) els[k].classList.remove('dragging'); }
-function saveSiteOrder(){
-  var order=managedSites.map(function(s){ return s.site; });
-  fetch(apiUrl('/api/site/reorder'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({order:order})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){ loadSites(); }
-      else { setTip(t('保存排序失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('保存排序失败：')+e, true); });
-}
-function addSite(){
-  var site=document.getElementById('newSite').value.trim();
-  var label=document.getElementById('newLabel').value.trim();
-  if(!site){ setTip(t('请输入要监控的域名'), true); return; }
-  fetch(apiUrl('/api/site'),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({site:site,label:label})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){
-      safeCall(function(){
-        if(!res.status){ setTip(t('添加失败：')+(res.error||t('未知错误')), true); return; }
-        document.getElementById('newSite').value='';
-        document.getElementById('newLabel').value='';
-        loadManagedSites();
-        loadSites();
-        setTip(t('已添加 {n}，请在弹窗中复制埋点代码嵌入目标网站。', res.site));
-      });
-    }).catch(function(e){ setTip(t('添加失败：')+e, true); });
-}
-function deleteSite(site){
-  if(!confirm(t('确定删除站点「{n}」及其全部访问数据？\n此操作不可恢复。', site))) return;
-  fetch(apiUrl('/api/site?site='+encodeURIComponent(site)),{method:'DELETE'})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){
-        setTip(t('已删除站点 {n}（含全部访问数据）。', site));
-        loadManagedSites(); loadSites();
-      } else {
-        setTip(t('删除失败：')+(res.error||res.msg||t('未知错误'))+' ('+t('站点')+': '+site+')', true);
-      }
-    }); })
-    .catch(function(e){ setTip(t('删除失败：')+e, true); });
-}
-function copyText(id){
-  var txt=document.getElementById(id).textContent;
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(txt).then(function(){}, function(){ fallbackCopy(txt); });
-  } else { fallbackCopy(txt); }
-}
-function fallbackCopy(txt){
-  var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
-  ta.select(); try{ document.execCommand('copy'); }catch(e){} document.body.removeChild(ta);
-}
 
 applyI18n();
 applyThemeAttr();
@@ -2284,98 +1913,10 @@ tickHudClock();                  // v1.9.1：首屏立即显示时钟，避免�
 setInterval(tickHudClock,1000);
 
 /* ---------------- 用户管理（v1.5.0 登录鉴权） ---------------- */
-function openUsers(){
-  document.getElementById('userModal').style.display='flex';
-  loadUsersList();
-  checkAutoRefreshPause();
-}
-function closeUsers(){ document.getElementById('userModal').style.display='none'; checkAutoRefreshPause(); }
-function loadUsersList(){
-  fetch(apiUrl('/api/admin/users'))
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){ renderUsersList(res.data||[]); }
-      else { setTip(t('加载失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('加载失败：')+e, true); });
-}
-function renderUsersList(list){
-  var el=document.getElementById('userList'); if(!el) return;
-  var h='';
-  for(var i=0;i<list.length;i++){
-    var u=list[i];
-    var roleTxt = u.role==='admin' ? t('管理员') : t('普通用户');
-    var stTxt = u.status==='active' ? t('启用') : t('已停用');
-    var ops='';
-    if(currentUser && u.username!==currentUser.username){
-      var uEsc=escapeHtml(u.username).replace(/'/g,'&#39;');
-      ops += '<button class="mini" data-act="user-role" data-a1="'+uEsc+'" data-a2="'+(u.role==='admin'?'viewer':'admin')+'">'+(u.role==='admin'?t('设为普通'):t('设为管理员'))+'</button>';
-      ops += '<button class="mini" data-act="user-status" data-a1="'+uEsc+'" data-a2="'+(u.status==='active'?'disabled':'active')+'">'+(u.status==='active'?t('停用'):t('启用'))+'</button>';
-      ops += '<button class="mini" data-act="user-reset-pwd" data-a1="'+uEsc+'">'+t('重置密码')+'</button>';
-      ops += '<button class="mini danger" data-act="user-delete" data-a1="'+uEsc+'">'+t('删除')+'</button>';
-    } else {
-      ops += '<span style="color:var(--muted);font-size:12px">'+t('（当前登录）')+'</span>';
-    }
-    h += '<div class="site-item"><div class="top">'
-      +'<div class="site-main"><span class="name">'+escapeHtml(u.username)+'</span></div>'
-      +'<span class="label">'+roleTxt+'</span><span class="label"'+(u.status==='active'?'':' style="color:#dc2626"')+'>'+stTxt+'</span>'
-      +'<div class="ops">'+ops+'</div></div></div>';
-  }
-  el.innerHTML = h || '<div class="empty">'+t('暂无用户。')+'</div>';
-}
-function userAction(payload){
-  fetch(apiUrl('/api/admin/user'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){ loadUsersList(); }
-      else { setTip(t('操作失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('操作失败：')+e, true); });
-}
-function userSetRole(u, role){ userAction({action:'role', username:u, role:role}); }
-function userSetStatus(u, st){ userAction({action:'status', username:u, status:st}); }
-function userDelete(u){ if(confirm(t('确定删除用户「{n}」？', u))) userAction({action:'delete', username:u}); }
-function userResetPwd(u){
-  var p=prompt(t('为 {n} 设置新密码（至少 6 位）：', u));
-  if(p===null) return;
-  if(p.length<6){ setTip(t('密码至少 6 位'), true); return; }
-  userAction({action:'reset_password', username:u, password:p});
-}
-function createUser(){
-  var u=document.getElementById('newUser').value.trim();
-  var p=document.getElementById('newUserPwd').value;
-  var role=document.getElementById('newUserRole').value;
-  if(!u||!p){ setTip(t('请输入用户名与密码'), true); return; }
-  fetch(apiUrl('/api/admin/users'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p,role:role})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){
-        document.getElementById('newUser').value='';
-        document.getElementById('newUserPwd').value='';
-        setTip(t('已创建用户 {n}。', res.user));
-        loadUsersList();
-      } else { setTip(t('创建失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('创建失败：')+e, true); });
-}
 function logout(){
   fetch(apiUrl('/api/logout'),{method:'POST'})
     .then(function(){ location.href='/login'; })
     .catch(function(){ location.href='/login'; });
-}
-function changeMyPwd(){
-  var oldp=prompt(t('请输入原密码：'));
-  if(oldp===null) return;
-  var newp=prompt(t('请输入新密码（至少 6 位）：'));
-  if(newp===null) return;
-  if(newp.length<6){ setTip(t('密码至少 6 位'), true); return; }
-  fetch(apiUrl('/api/user/password'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({old:oldp,new:newp})})
-    .then(function(r){ return r.json(); })
-    .then(function(res){ safeCall(function(){
-      if(res.status){ setTip(t('密码已修改。')); }
-      else { setTip(t('修改失败：')+(res.error||t('未知错误')), true); }
-    }); })
-    .catch(function(e){ setTip(t('修改失败：')+e, true); });
 }
 
 /* 启动：先校验登录会话，再加载看板；viewer 隐藏管理员控件 */
