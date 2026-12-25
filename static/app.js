@@ -67,7 +67,7 @@ function switchLang(lang){
 var ECHARTS_OK = (typeof echarts !== 'undefined');
 /* v1.10.2 玻璃拟态支持深色 / 浅色切换（localStorage.sa_theme，默认深色） */
 var currentTheme = (function(){
-  try{ return localStorage.getItem('sa_theme')==='light' ? 'light' : 'dark'; }
+  try{ return localStorage.getItem('sa_theme')==='dark' ? 'dark' : 'light'; }
   catch(e){ return 'dark'; }
 })();
 function applyThemeAttr(){
@@ -91,12 +91,12 @@ function toggleTheme(){
 }
 function chartPal(){
   return currentTheme==='dark'
-    ? {pv:'#7c9cc4',uv:'#e4b863',text:'#7c9cc4',axis:'#7c9cc4',axisLine:'#33517a',split:'rgba(124,156,196,.14)',
-       pvSoft:'rgba(124,156,196,.22)',uvSoft:'rgba(228,184,99,.22)',tipBg:'rgba(11,19,34,.94)',
-       tipBorder:'rgba(255,255,255,.15)',tipText:'#ffffff',empty:'#7c9cc4'}
-    : {pv:'#1f6fb2',uv:'#6a2fd0',text:'#5f6d80',axis:'#5f6d80',axisLine:'#cfd8e3',split:'#e8edf4',
-       pvSoft:'rgba(31,111,178,.24)',uvSoft:'rgba(106,47,208,.24)',tipBg:'rgba(255,255,255,.94)',
-       tipBorder:'rgba(31,58,99,.18)',tipText:'#1f2937',empty:'#5f6d80'};
+    ? {pv:'#4cc2ff',uv:'#a19f9d',text:'#a19f9d',axis:'#a19f9d',axisLine:'#505050',split:'rgba(255,255,255,.10)',
+       pvSoft:'rgba(76,194,255,.22)',uvSoft:'rgba(161,159,157,.22)',tipBg:'rgba(43,43,43,.94)',
+       tipBorder:'#505050',tipText:'#f3f2f1',empty:'#a19f9d'}
+    : {pv:'#0078d4',uv:'#005a9e',text:'#605e5c',axis:'#605e5c',axisLine:'#d1d1d1',split:'#e1dfdd',
+       pvSoft:'rgba(0,120,212,.22)',uvSoft:'rgba(0,90,158,.22)',tipBg:'rgba(255,255,255,.94)',
+       tipBorder:'#e1dfdd',tipText:'#201f1e',empty:'#605e5c'};
 }
 /* 顶栏账户下拉（v1.8 收纳：用户名 / 用户管理 / 改密码 / 退出） */
 function toggleUserMenu(ev){
@@ -257,6 +257,9 @@ function applyChartTheme(c){
   c.setOption({
     backgroundColor:'transparent',
     textStyle:{color:P.text},
+    color:currentTheme==='dark'
+      ? ['#4cc2ff','#2896d6','#0078d4','#a19f9d','#8a8886','#605e5c','#ffb900','#ff99a4','#6bda7a']
+      : ['#0078d4','#5c9ce6','#a6c8ee','#605e5c','#8a8886','#c8c6c4','#ffb900','#d13438','#107c10'],
     grid:{left:48,right:28,top:30,bottom:30},
     tooltip:{backgroundColor:P.tipBg,borderColor:P.tipBorder,textStyle:{color:P.tipText},
              extraCssText:currentTheme==='dark' ? 'box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px);border-radius:8px;'
@@ -395,8 +398,8 @@ function mapPalette(){
 function mapAreaStyle(){
   // 无数据国家：用中性灰，避免和最浅热力档（1-2）撞色
   return currentTheme==='light'
-    ? {areaColor:'#e5e8ee',borderColor:'#cfd6e0',borderWidth:0.5}
-    : {areaColor:'#16233a',borderColor:'rgba(124,156,196,.25)',borderWidth:0.6};
+    ? {areaColor:'#edebe9',borderColor:'#d1d1d1',borderWidth:0.5}
+    : {areaColor:'#333333',borderColor:'rgba(255,255,255,.12)',borderWidth:0.6};
 }
 // 子域语言前缀（www/de/fr…），用于区分同路径的多语言页面
 function sitePrefix(site){
@@ -411,10 +414,10 @@ function sitePrefix(site){
 function pieBorder(){
   return currentTheme==='light'
     ? {borderColor:'#ffffff',borderWidth:0.5}
-    : {borderColor:'#0b1322',borderWidth:1};
+    : {borderColor:'#201f1e',borderWidth:1};
 }
 function pieLabelColor(){
-  return currentTheme==='light' ? '#4a5563' : '#bcd0e8';
+  return currentTheme==='light' ? '#605e5c' : '#a19f9d';
 }
 function loadSites(){
   setTip(t('正在获取站点列表…'));
@@ -1045,7 +1048,7 @@ function renderOverview(d){ var P=chartPal();
     c1.setOption({
       tooltip:{trigger:'axis'},
       legend:{data:[t('浏览量'),t('访客'),t('浏览量(上期)'),t('访客(上期)')],textStyle:{color:P.text},top:0},
-      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:P.axis},axisLine:{lineStyle:{color:P.axisLine}},axisLabel:{color:P.axis,fontSize:11,rotate:isHourly?35:0}},
+      xAxis:{type:'category',data:xData,name:xLabel,nameTextStyle:{color:P.axis},axisLine:{lineStyle:{color:P.axisLine}},axisLabel:{color:P.axis,fontSize:11,rotate:isHourly?35:0,hideOverlap:true}},
       yAxis:{type:'value',splitLine:{lineStyle:{color:P.split}}},
       series:[
         {name:t('浏览量'),type:'line',smooth:true,areaStyle:{opacity:.16},data:daily.map(function(x){return x.pv;}),itemStyle:{color:P.pv},lineStyle:{width:2.2},emphasis:{focus:'series'}},
