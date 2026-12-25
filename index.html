@@ -10,6 +10,27 @@
 </head>
 <body class="mode-home">
 <div id="loadbar"></div>
+<!-- 桌面端左侧导航（参考 dashboard-charts 模板布局；窄屏自动折叠为顶部页签） -->
+<aside class="sidebar" id="sidebar" aria-label="主导航">
+  <div class="side-brand" data-act="all-sites" role="link" tabindex="0">
+    <span class="side-logo" aria-hidden="true">SA</span>
+    <span class="side-t"><b data-i18n="网站流量统计">网站流量统计</b><small>Site Analytics</small></span>
+  </div>
+  <div class="side-sec" data-i18n="导航">导航</div>
+  <button class="side-i on" type="button" data-act="nav-home" data-i18n="所有站点">所有站点</button>
+  <div class="side-tabs" id="sideTabs">
+    <button class="side-i" type="button" data-act="nav-tab" data-a1="overview"><span class="tab-idx">01</span><span data-i18n="概览">概览</span></button>
+    <button class="side-i" type="button" data-act="nav-tab" data-a1="visitors"><span class="tab-idx">02</span><span data-i18n="访客">访客</span></button>
+    <button class="side-i" type="button" data-act="nav-tab" data-a1="content"><span class="tab-idx">03</span><span data-i18n="内容">内容</span></button>
+    <button class="side-i" type="button" data-act="nav-tab" data-a1="perf"><span class="tab-idx">04</span><span data-i18n="性能">性能</span></button>
+    <button class="side-i" type="button" data-act="nav-tab" data-a1="sources"><span class="tab-idx">05</span><span data-i18n="来源">来源</span></button>
+    <button class="side-i" type="button" data-act="nav-tab" data-a1="realtime"><span class="tab-idx">06</span><span data-i18n="实时监控">实时监控</span><span class="side-live" aria-hidden="true"></span></button>
+  </div>
+  <div class="side-sec" data-i18n="管理">管理</div>
+  <button class="side-i adm" type="button" data-act="settings-link" data-a1="#sites" data-i18n="设置中心">设置中心</button>
+  <button class="side-i" type="button" data-act="settings-link" data-a1="#account" data-i18n="账户安全">账户安全</button>
+  <div class="side-foot"><span data-i18n="自托管网站流量统计">自托管网站流量统计</span></div>
+</aside>
 <div id="app">
   <div class="topbar">
     <div class="brand" id="brandHome" data-act="all-sites" role="link" tabindex="0" data-i18n-attr="title:所有站点" title="所有站点">

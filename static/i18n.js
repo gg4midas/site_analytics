@@ -290,7 +290,11 @@ var I18N_EN = {
 "点击切换到该站点":"Click to switch to this site",
 "峰值":"Peak",
 "均值":"Average",
-"最低":"Low"
+"最低":"Low",
+"导航":"Navigation",
+"管理":"Manage",
+"自托管网站流量统计":"Self-hosted Web Analytics",
+"返回站点总览":"Back to All Sites"
 };
 /* 窄屏短标签（v1.8 顶栏）：时间范围下拉在 ≤760px 时用短文案，保证主控与工具条同排不换行 */
 var I18N_SHORT_ZH = {'今天':'今天','昨天':'昨天','过去2天':'2天','过去7天':'7天','过去14天':'14天',

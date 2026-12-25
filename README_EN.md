@@ -19,7 +19,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 
 ## Features
 
-- **Warm Dashboard UI with dark/light toggle**: warm cream `#faf8f5` + teal `#4a9d9a` (dark warm night `#1c1b19` + `#5bb8b4`), white 16px cards with soft dual-layer shadows, 12px flat primary buttons and a segmented nav bar, terracotta `#c17767` / honey `#e8b86d` accents; trend peak/average/low strip, persisted theme and theme-matched ECharts palette.
+- **Warm-light / dark-console dual theme**: light mode uses warm cream `#faf8f5` + teal `#4a9d9a`, 16px white cards with soft dual-layer shadows, terracotta `#c17767` / honey `#e8b86d` accents; dark mode follows the dashboard-charts console style (`#030712` page, `#111827` cards, `#2563eb` primary, `#3b82f6` nav accent, 12px cards / 8px buttons). One-click persisted theme switch with theme-matched ECharts palette.
 - **Real-visitor metrics**: PV, unique visitors (UV), sessions, bounce rate, average time on site, pages per visitor.
 - **Dimension analysis**: Top pages, referrer domains, device distribution, browser distribution, OS distribution.
 - **Real-time monitoring**: Recent visitor flow, dashboard polls and refreshes every 5 seconds.
@@ -27,7 +27,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 - **Time ranges**: Last 1 day / 7 days / 30 days, aggregated by day.
 - **Site management**: Manually add sites; auto-generates the instrumentation snippet that already includes the per-site deploy token, one-click copy; supports deregistering (preserves already-collected events).
 - **Settings center (standalone page `/settings`)**: manage sites and embed codes, deploy tokens, retention / timezone / lead-visitor rules, data compliance (CSV export switch, per-visitor deletion), blocked visitors, users and account security in one place; reachable from the gear button and the avatar menu.
-- **Two-level navigation (all-sites preview → site detail)**: after signing in, the landing screen is “Your Websites” — a Clicky-style list with pageviews (PV), unique visitors (UV), bounce rate and a PV/UV trend chart per site for the current range, plus a summary strip for Total / Today / Yesterday / Last 7 days. The tab bar is hidden on the landing screen and the site order follows the custom order set in the Settings center (Sites & Tracking). Click a site (or “Realtime”) to open its detail layer: the top bar then shows a “← All Sites” back button and the site picker, and the six site tabs appear (Overview / Visitors / Content / Performance / Sources / Realtime). Routing uses hashes: `#sites` for the landing screen, `#site=<site>&tab=<tab>` for deep links with refresh / back-forward support.
+- **Two-level navigation with desktop sidebar (all-sites preview → site detail)**: the landing screen is “Your Websites”; desktop shows a fixed 224px left sidebar (All Sites / Overview / Visitors / Content / Performance / Sources / Realtime / Settings / Account), which collapses into a top tab bar on narrow screens. Site order follows the Settings center (Sites & Tracking). **Routing**: `#sites` for the landing screen, `#site=<site>&tab=<tab>` for deep links; tab switches use `replaceState`, sidebar “All Sites” / brand returns to `#sites`, “Settings” jumps to `/settings#sites`, “Account” to `/settings#account`.
 - **SQLite event storage**, aggregated queries by day, single file easy to back up.
 - **Public reporting endpoint** (`/api/event`, CORS open); dashboard and query APIs are protected by **account login (v1.5.0+, admin / viewer roles)**.
 - **Anti-fraud**: Automatically filters `navigator.webdriver` and known crawler UAs.
@@ -51,11 +51,27 @@ The analytics dashboard (`index.html`) is a single-page console. The top bar let
 | Site Management | Add/remove sites, generate snippet, set data-retention period, manage blocked visitors |
 
 
-![Dashboard overview · dark tech theme](docs/screenshot-overview-dark.png)
-
-| Login (dark glassmorphism) | Overview (light theme, one-click toggle) |
+| All-sites landing (warm light) | Site detail · Overview (warm light) |
 |---|---|
-| ![Login](docs/screenshot-login.png) | ![Light theme](docs/screenshot-overview-light.png) |
+| ![All sites](docs/screenshot-home-light.png) | ![Overview light](docs/screenshot-overview-light.png) |
+
+| Site detail · Dark (dashboard-charts style) | Settings center · Dark |
+|---|---|
+| ![Overview dark](docs/screenshot-overview-dark.png) | ![Settings](docs/screenshot-settings-dark.png) |
+
+| Login (warm light) |
+|---|
+| ![Login](docs/screenshot-login.png) |
+
+### Layout & Navigation Logic
+
+| Layer | Desktop (≥861px) | Narrow (≤860px) | Route / Jump |
+|---|---|---|---|
+| All-sites landing | Sidebar “All Sites” active, no site tabs | No tab bar | `/` or `#sites`; click a site row / “Report” / “Realtime” → `#site=<site>&tab=<tab>` |
+| Site detail | Sidebar tab active + topbar site/range pickers | Top tab bar + “← All Sites” | `#site=<site>&tab=<tab>`; tab switch uses `replaceState` |
+| Back to all sites | Sidebar “All Sites” or brand | Topbar “← All Sites” | `location.hash = '#sites'`, back/forward supported |
+| Settings center | Standalone `/settings` (6 sections) | Same, nav collapses | Sidebar / gear / avatar menu; back link → `/` (landing) |
+| Theme toggle | Topbar ☀/☾; synced with settings & login | Same | `localStorage.sa_theme`, light default, pre-paint `data-theme` |
 
 ---
 

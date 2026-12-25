@@ -91,9 +91,9 @@ function toggleTheme(){
 }
 function chartPal(){
   return currentTheme==='dark'
-    ? {pv:'#5bb8b4',uv:'#e8b86d',text:'#b0a99e',axis:'#b0a99e',axisLine:'#4d4942',split:'rgba(255,255,255,.10)',
-       pvSoft:'rgba(91,184,180,.22)',uvSoft:'rgba(232,184,109,.22)',tipBg:'rgba(38,37,34,.95)',
-       tipBorder:'#4d4942',tipText:'#f3efe8',empty:'#b0a99e'}
+    ? {pv:'#3b82f6',uv:'#34d399',text:'#9ca3af',axis:'#9ca3af',axisLine:'#374151',split:'#1f2937',
+       pvSoft:'rgba(59,130,246,.22)',uvSoft:'rgba(52,211,153,.22)',tipBg:'rgba(17,24,39,.96)',
+       tipBorder:'#374151',tipText:'#f3f4f6',empty:'#9ca3af'}
     : {pv:'#4a9d9a',uv:'#e8b86d',text:'#6b6862',axis:'#6b6862',axisLine:'#dcd4c8',split:'#f0ece5',
        pvSoft:'rgba(74,157,154,.22)',uvSoft:'rgba(232,184,109,.22)',tipBg:'rgba(255,255,255,.95)',
        tipBorder:'#e8e2d9',tipText:'#2b2a27',empty:'#6b6862'};
@@ -175,6 +175,12 @@ document.addEventListener('click', function(e){
     case 'account': closeUserMenu(); location.href = apiUrl('/settings#account'); break;
     case 'pick-site': pickSite(a1, a2); break;
     case 'all-sites': goHome(); break;
+    case 'nav-home': goHome(); break;
+    case 'nav-tab':
+      if(currentView==='site'){ switchTab(a1); }
+      else { pickSite(currentSite || (allSitesList[0] || ''), a1); }
+      break;
+    case 'settings-link': location.href = apiUrl('/settings' + (a1 || '')); break;
     case 'go-settings-sites': location.href = apiUrl('/settings#sites'); break;
     case 'logout': closeUserMenu(); logout(); break;
     case 'tab': switchTab(a1); break;
@@ -258,7 +264,7 @@ function applyChartTheme(c){
     backgroundColor:'transparent',
     textStyle:{color:P.text},
     color:currentTheme==='dark'
-      ? ['#5bb8b4','#6b8e8e','#e8b86d','#c17767','#b0a99e','#8c857a','#74c9c5','#e08f7e','#8ec7a1']
+      ? ['#3b82f6','#60a5fa','#34d399','#fbbf24','#f87171','#a78bfa','#93c5fd','#6ee7b7','#fcd34d']
       : ['#4a9d9a','#6b8e8e','#e8b86d','#c17767','#9a958d','#c9c1b5','#7ec0bd','#d99d90','#e5c78e'],
     grid:{left:48,right:28,top:30,bottom:30},
     tooltip:{backgroundColor:P.tipBg,borderColor:P.tipBorder,textStyle:{color:P.tipText},
@@ -399,7 +405,7 @@ function mapAreaStyle(){
   // 无数据国家：用中性灰，避免和最浅热力档（1-2）撞色
   return currentTheme==='light'
     ? {areaColor:'#edebe9',borderColor:'#d1d1d1',borderWidth:0.5}
-    : {areaColor:'#333333',borderColor:'rgba(255,255,255,.12)',borderWidth:0.6};
+    : {areaColor:'#1f2937',borderColor:'#374151',borderWidth:0.6};
 }
 // 子域语言前缀（www/de/fr…），用于区分同路径的多语言页面
 function sitePrefix(site){
@@ -414,10 +420,10 @@ function sitePrefix(site){
 function pieBorder(){
   return currentTheme==='light'
     ? {borderColor:'#ffffff',borderWidth:0.5}
-    : {borderColor:'#201f1e',borderWidth:1};
+    : {borderColor:'#030712',borderWidth:1};
 }
 function pieLabelColor(){
-  return currentTheme==='light' ? '#605e5c' : '#a19f9d';
+  return currentTheme==='light' ? '#6b6862' : '#9ca3af';
 }
 function loadSites(){
   setTip(t('正在获取站点列表…'));
@@ -502,6 +508,14 @@ function enterHome(initial){
   }, 60000);
   setTip('');
   moveNavIsland();
+  updateSidebar();
+}
+function updateSidebar(){
+  var home=(currentView==='home');
+  var nh=document.querySelector('#sidebar [data-act="nav-home"]');
+  if(nh) nh.classList.toggle('on', home);
+  var tabs=document.querySelectorAll('#sidebar [data-act="nav-tab"]');
+  for(var i=0;i<tabs.length;i++){ tabs[i].classList.toggle('on', !home && tabs[i].getAttribute('data-a1')===currentTab); }
 }
 function enterSite(site, tab, initial){
   if(!site){ enterHome(initial); return; }
@@ -1889,6 +1903,7 @@ function moveNavIsland(){
 }
 function switchTab(tab){
   currentTab=tab;
+  updateSidebar();
   var btns=document.querySelectorAll('#nav button');
   for(var i=0;i<btns.length;i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-tab')===tab);
   moveNavIsland();
