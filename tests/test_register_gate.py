@@ -140,8 +140,9 @@ try:
     check('A5 注册失败后 /api/me -> 401', code == 401, code)
     code, _, _, html = c.get('/login')
     check('A6 登录页 200', code == 200, code)
-    check('A7 登录页下发 reg=false', 'var SA_CONF={"reg":false};' in html, html[:0])
-    check('A8 登录页不残留 reg=true', 'var SA_CONF={"reg":true};' not in html)
+    # v1.11.4：SA_CONF 同时下发 authed，避免未登录时 /api/me 401；按字段断言而非整段字面量
+    check('A7 登录页下发 reg=false', '"reg":false' in html and 'var SA_CONF={' in html, html[:0])
+    check('A8 登录页不残留 reg=true', '"reg":true' not in html)
     check('A9 登录页含注册入口隐藏逻辑', 'applyRegAvailability' in html)
     con = sqlite3.connect(os.path.join(dA, 'events.db'))
     n = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -161,7 +162,7 @@ proc, base, errpath = boot(dB, reg_on=True, pre_admin=(BUSER, BPWD))
 try:
     cur = Client(base)
     code, _, _, html = cur.get('/login')
-    check('B1 登录页下发 reg=true', 'var SA_CONF={"reg":true};' in html, code)
+    check('B1 登录页下发 reg=true', '"reg":true' in html and 'var SA_CONF={' in html, code)
 
     reg = Client(base)
     code, j, _, raw = reg.post('/api/register', {'username': 'alice', 'password': 'alice123456'})

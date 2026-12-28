@@ -42,7 +42,8 @@ def main():
     check('html_home_before_tabs', html.index('id="homeView"') < html.index('id="tab-overview"'))
     check('html_no_overview_card_in_tab', 'sitesOverviewCard' not in html and html.count('id="sitesOverview"') == 1)
     check('html_back_all', 'id="btnAllSites"' in html and 'data-act="all-sites"' in html)
-    check('html_no_nav_home', 'navHome' not in html and 'nav-home' not in html and 'id="navLeft"' in html)
+    # v1.11.0：旧首屏导航条 #navHome 已移除；新左侧栏使用 data-act="nav-home" 属正常功能
+    check('html_no_nav_home', 'navHome' not in html and 'id="navHome"' not in html and 'id="navLeft"' in html)
     check('html_body_home_default', '<body class="mode-home">' in html)
     for fn in ('loadSitesOverview', 'renderSitesOverview', 'pickSite', "case 'pick-site'",
                'enterHome', 'enterSite', 'routeFromHash', 'parseHash', 'hashForSite', 'goHome'):

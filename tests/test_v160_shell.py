@@ -69,7 +69,12 @@ def main():
                     'static/app.js?v=%s' % VER, 'static/echarts.min.js?v=%s' % VER]:
             check('ref[%s]' % ref.split('/')[-1], ref in html)
         check('no_inline_style', '<style>' not in html)
-        check('no_inline_script', '<script>' not in html)
+        # v1.9.17：index.html 允许唯一一段「加载前主题防闪屏」inline script；
+        # 其余内联脚本/内联事件处理仍禁止（CSP 约束）
+        inline_scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S)
+        check('no_inline_script', len(inline_scripts) == 1
+              and 'data-theme' in inline_scripts[0] and 'localStorage' in inline_scripts[0],
+              len(inline_scripts))
         check('has_userArea', 'userArea' in html)
         etag = h.get('ETag', '')
         check('etag_has_version', etag.startswith('"%s-' % VER), etag)
