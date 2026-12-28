@@ -1097,8 +1097,8 @@ function renderOverview(d){ var P=chartPal();
       series:[{type:'bar',data:dv,itemStyle:{color:P.pv},barWidth:'45%',label:{show:true,position:'top',color:pieLabelColor()}}]}, true);
     applyChartTheme(cD);
   }
-  renderRankTable('tblLanding', (d.landing_pages||[]).slice(0,10), t('落地页'), function(v){return v;}, true, function(r){return pageLink(r.site || currentSite, r.path);});
-  renderRankTable('tblExit', (d.exit_pages||[]).slice(0,10), t('退出页'), function(v){return v;}, true, function(r){return pageLink(r.site || currentSite, r.path);});
+  renderRankTable('tblLanding', (d.landing_pages||[]).slice(0,10), t('落地页'), function(v){return v;}, false, function(r){return pageLink(r.site || currentSite, r.path);});
+  renderRankTable('tblExit', (d.exit_pages||[]).slice(0,10), t('退出页'), function(v){return v;}, false, function(r){return pageLink(r.site || currentSite, r.path);});
   renderDwellTable(d.page_dwell||[]);
   renderAnomaly(d);
 
