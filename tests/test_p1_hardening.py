@@ -123,7 +123,7 @@ class Client(object):
 
 
 def sec_ok(h):
-    """4 个安全头齐备且 CSP 合规（保留两个 unsafe-inline、无禁止项）。"""
+    """4 个安全头齐备且 CSP 合规（script-src 不含 unsafe-inline；style-src 保留 1 个）。"""
     for k, v in EXPECT_HEADERS.items():
         if h.get(k) != v:
             return False
@@ -134,7 +134,9 @@ def sec_ok(h):
     for tok in CSP_FORBID:
         if tok in csp:
             return False
-    if csp.count("'unsafe-inline'") != 2:
+    if csp.count("'unsafe-inline'") != 1:
+        return False
+    if "'unsafe-inline'" in csp.split('style-src')[0]:
         return False
     return True
 
@@ -185,9 +187,10 @@ def test_logic():
           '实际=%s' % mod.STATS_CACHE_TTL)
     check('L2 _SECURITY_HEADERS 恰好 4 项', len(mod._SECURITY_HEADERS) == 4,
           '实际=%d' % len(mod._SECURITY_HEADERS))
-    csp = dict(mod._SECURITY_HEADERS).get('Content-Security-Policy', '')
-    check('L3 CSP 保留 2 个 unsafe-inline', csp.count("'unsafe-inline'") == 2)
-    check('L4 CSP 无禁止项', all(t not in csp for t in CSP_FORBID))
+    tpl = getattr(mod, '_CSP_TEMPLATE', '')
+    check('L3 CSP 模板仅 style-src 保留 unsafe-inline',
+          tpl.count("'unsafe-inline'") == 1 and 'script-src %s' in tpl, tpl[:80])
+    check('L4 CSP 无禁止项', all(t not in tpl for t in CSP_FORBID))
     check('L5 环境变量名常量正确',
           mod.SECURE_COOKIE_ENV == 'SA_SECURE_COOKIE' and mod.CSRF_STRICT_ENV == 'SA_CSRF_STRICT')
 

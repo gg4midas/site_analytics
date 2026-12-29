@@ -32,3 +32,28 @@ jobs:
             python "$f" || rc=1
           done
           exit $rc
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright
+        run: |
+          npm init -y >/dev/null 2>&1
+          npm i playwright@latest
+          npx playwright install --with-deps chromium
+
+      - name: UI regression + English-mode check
+        run: node tests/ui/verify_ui.cjs

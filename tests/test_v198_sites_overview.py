@@ -41,7 +41,7 @@ def main():
     check('html_home_view', 'id="homeView"' in html and 'id="sitesOverview"' in html)
     check('html_home_before_tabs', html.index('id="homeView"') < html.index('id="tab-overview"'))
     check('html_no_overview_card_in_tab', 'sitesOverviewCard' not in html and html.count('id="sitesOverview"') == 1)
-    check('html_back_all', 'id="btnAllSites"' in html and 'data-act="all-sites"' in html)
+    check('html_back_all', 'id="btnAllSites"' in html and 'data-act="nav-home"' in html)
     # v1.11.0：旧首屏导航条 #navHome 已移除；新左侧栏使用 data-act="nav-home" 属正常功能
     check('html_no_nav_home', 'navHome' not in html and 'id="navHome"' not in html and 'id="navLeft"' in html)
     check('html_body_home_default', '<body class="mode-home">' in html)
@@ -141,8 +141,9 @@ def main():
         check('overview_summary_today', (sm.get('today') or {}).get('pv') == 4 and (sm.get('yesterday') or {}).get('pv') == 1,
               [sm.get('today'), sm.get('yesterday')])
         check('overview_summary_last7', (sm.get('last7') or {}).get('pv') == 5, sm.get('last7'))
-        check('overview_site_windows', (ex.get('today') or {}).get('pv') == 3 and (ex.get('yesterday') or {}).get('pv') == 1
-              and (ex.get('last7') or {}).get('pv') == 4, [ex.get('today'), ex.get('yesterday'), ex.get('last7')])
+        # v1.11.7：每站固定窗口字段已移除（前端未使用，改为一次 GROUP BY site 汇总）
+        check('overview_site_no_windows', not any(k in ex for k in ('today', 'yesterday', 'last7')),
+              [k for k in ('today', 'yesterday', 'last7') if k in ex])
         check('overview_bounce_numeric', isinstance(ex.get('bounce'), (int, float)) and 0 <= ex.get('bounce') <= 100, ex.get('bounce'))
         labels = d.get('bucket_labels') or []
         check('overview_trend_len', len(ex.get('trend') or []) == len(labels) and len(labels) > 0, (len(ex.get('trend') or []), len(labels)))

@@ -71,10 +71,15 @@ def main():
         check('no_inline_style', '<style>' not in html)
         # v1.9.17：index.html 允许唯一一段「加载前主题防闪屏」inline script；
         # 其余内联脚本/内联事件处理仍禁止（CSP 约束）
-        inline_scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S)
-        check('no_inline_script', len(inline_scripts) == 1
-              and 'data-theme' in inline_scripts[0] and 'localStorage' in inline_scripts[0],
-              len(inline_scripts))
+        inline_tags = re.findall(r'<script(?![^>]*\bsrc=)([^>]*)>(.*?)</script>', html, re.S)
+        check('no_inline_script', len(inline_tags) == 1
+              and 'nonce=' in inline_tags[0][0]
+              and 'data-theme' in inline_tags[0][1] and 'localStorage' in inline_tags[0][1],
+              len(inline_tags))
+        csp = h.get('Content-Security-Policy', '')
+        check('csp_script_nonce',
+              "script-src 'self' 'nonce-" in csp and "'unsafe-inline'" not in csp.split('style-src')[0],
+              csp)
         check('has_userArea', 'userArea' in html)
         etag = h.get('ETag', '')
         check('etag_has_version', etag.startswith('"%s-' % VER), etag)
@@ -101,7 +106,8 @@ def main():
         ci, hi, bi = req('/')
         et_idx = hi.get('ETag', '')
         ci2, hi2, bi2 = req('/', headers={'If-None-Match': et_idx})
-        check('index_304', ci2 == 304, '%s' % ci2)
+        # v1.11.7：HTML 壳每次随机 CSP nonce，不再做 304（304 会复用旧 nonce 的壳）
+        check('index_no_304', ci2 == 200 and 'nonce=' in bi2.decode('utf-8'), '%s' % ci2)
 
         allpass = True
         for name, ok, detail in results:

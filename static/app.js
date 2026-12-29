@@ -152,23 +152,18 @@ document.addEventListener('click', function(e){
   var i = parseInt(a1, 10);
   if(act === 'filter') e.preventDefault();  // href="#" 避免跳到页首
   switch(act){
-    case 'open-settings': location.href = apiUrl('/settings'); break;
     case 'apply-range': applyCustomRange(); break;
     case 'refresh': manualRefresh(); break;
     case 'lang': switchLang(SA_LANG==='en'?'zh':'en'); break;
     case 'theme': toggleTheme(); break;
     case 'usermenu': toggleUserMenu(e); break;
-    case 'settings': closeUserMenu(); location.href = apiUrl('/settings'); break;
-    case 'account': closeUserMenu(); location.href = apiUrl('/settings#account'); break;
     case 'pick-site': pickSite(a1, a2); break;
-    case 'all-sites': goHome(); break;
     case 'nav-home': goHome(); break;
     case 'nav-tab':
       if(currentView==='site'){ switchTab(a1); }
       else { pickSite(currentSite || (allSitesList[0] || ''), a1); }
       break;
-    case 'settings-link': location.href = apiUrl('/settings' + (a1 || '')); break;
-    case 'go-settings-sites': location.href = apiUrl('/settings#sites'); break;
+    case 'settings-link': closeUserMenu(); location.href = apiUrl('/settings' + (a1 || '')); break;
     case 'logout': closeUserMenu(); logout(); break;
     case 'tab': switchTab(a1); break;
     case 'blocked-note': toggleBlockedNote(); break;
@@ -181,6 +176,21 @@ document.addEventListener('click', function(e){
     case 'geo': toggleGeo(i); break;
     case 'filter': applyFilterFromEl(el); break;
     case 'clear-filter': clearFilter(); break;
+  }
+});
+
+/* 表单变更统一走事件委托（v1.11.7：移除 6 处内联 onchange，为收紧 CSP script-src 做准备） */
+document.addEventListener('change', function(e){
+  var src = e.target;
+  if(!src || !src.closest) return;
+  var el = src.closest('[data-act]');
+  if(!el) return;
+  switch(el.getAttribute('data-act')){
+    case 'site-change': safeCall(onSiteChange); break;
+    case 'range-change': safeCall(onRangeChange); break;
+    case 'custom-range-sync': safeCall(syncCustomRange); break;
+    case 'visitor-source-change': safeCall(onVisitorSourceChange); break;
+    case 'window-change': safeCall(onWindowChange); break;
   }
 });
 
@@ -199,6 +209,17 @@ function fmtDuration(sec){
   var h=Math.floor(m/60); m=m%60;
   return h+t(' 时 ')+(m? (m+t(' 分')):'');
 }
+/* 疑似异常原因：英文模式用 i18n 生成（后端 suspect_reason 为中文），中文模式保留后端原文 */
+function suspectReasonText(v){
+  if(!v) return '';
+  if(SA_LANG !== 'en') return v.suspect_reason || '';
+  var parts = [];
+  var ty = v.suspect_type || '';
+  if(ty === 'datacenter' || ty === 'both') parts.push(t('数据中心/云主机网络，疑似数据采集/抓取'));
+  if(ty === 'high_pv' || ty === 'both') parts.push(t('单访客浏览量畸高，疑似爬虫'));
+  return parts.join('；') || v.suspect_reason || '';
+}
+
 function prevTip(v, fmt){
   if(v===undefined||v===null||v==='') return '';
   v=Number(v);
@@ -780,12 +801,6 @@ function toggleBlockedNote(){
   applyBlockedNoteState();
 }
 
-/* v1.9.1 顶栏实时时钟（本地时间，无编造指标） */
-function tickHudClock(){
-  var el=document.getElementById('hudClock');
-  if(el) el.textContent=new Date().toTimeString().slice(0,8);
-}
-
 /* ---------------- 多站点数据一览（概览页，Clicky 风格） ---------------- */
 function rangeLabelText(rl){
   rl = rl || '';
@@ -882,7 +897,11 @@ function renderSitesOverview(d){
   var wrap = document.getElementById('sitesOverview');
   if(!wrap) return;
   var sub = document.getElementById('sitesOverviewSub');
-  if(sub) sub.textContent = t('各站点在当前区间（{r}）的浏览量 / 独立访客 / 跳出率，点击站点查看详情', {r: rangeLabelText((d && d.range_label) || '')});
+  if(sub){
+    var upd = (d && d.updated) ? new Date(d.updated * 1000) : null;
+    var updTxt = upd ? (' · ' + t('最后更新') + ' ' + upd.toTimeString().slice(0, 8)) : '';
+    sub.textContent = t('各站点在当前区间（{r}）的浏览量 / 独立访客 / 跳出率，点击站点查看详情', {r: rangeLabelText((d && d.range_label) || '')}) + updTxt;
+  }
   var sites = (d && d.sites) || [];
   if(!sites.length){
     wrap.innerHTML = '<div class="empty">' + escapeHtml(t('暂无站点数据')) + '</div>';
@@ -971,6 +990,7 @@ function renderOverview(d){ var P=chartPal();
   var kpis=[
     {label:t('独立访客'),val:fmtNum(d.total_uv),chg:chgPct(d.total_uv, prev.uv, true), sub:prevTip(prev.uv)},
     {label:t('浏览量（PV）'),val:fmtNum(d.total_pv),chg:chgPct(d.total_pv, prev.pv, true), sub:prevTip(prev.pv)},
+    {label:t('会话数'),val:fmtNum(d.total_sessions),chg:chgPct(d.total_sessions, prev.sessions, true), sub:prevTip(prev.sessions)},
     {label:t('人均页面数'),val:perPV.toFixed(2),chg:chgPct(perPV, prevPpv, true), sub:prevTip(prevPpv, function(x){return x.toFixed(2);})},
     {label:t('平均停留'),val:fmtDuration(d.avg_duration),chg:chgPct(d.avg_duration, prev.avg_duration, true), sub:prevTip(prev.avg_duration, fmtDuration)},
     {label:t('跳出率'),val:d.bounce+'%',chg:chgPct(d.bounce, prev.bounce, false), sub:prevTip(prev.bounce, function(x){return x.toFixed(1)+'%';})},
@@ -1101,8 +1121,6 @@ function renderOverview(d){ var P=chartPal();
   renderRankTable('tblExit', (d.exit_pages||[]).slice(0,10), t('退出页'), function(v){return v;}, false, function(r){return pageLink(r.site || currentSite, r.path);});
   renderDwellTable(d.page_dwell||[]);
   renderAnomaly(d);
-
-  renderPagesTable(d.pages.slice(0, 10), 'tblPages');
 }
 
 function renderRankTable(id, rows, label, fmt, withBar, nameRenderer, valueLabel){
@@ -1306,11 +1324,11 @@ function buildVisitorRow(v, i){
   if(suspect){
     var st = v.suspect_type || '';
     if(st === 'datacenter'){
-      suspectBadge = '<span class="suspect-badge dc" title="'+escapeHtml(v.suspect_reason||t('数据中心/云主机网络，疑似数据采集/抓取'))+'">'+t('疑似数据采集')+'</span>';
+      suspectBadge = '<span class="suspect-badge dc" title="'+escapeHtml(suspectReasonText(v)||t('数据中心/云主机网络，疑似数据采集/抓取'))+'">'+t('疑似数据采集')+'</span>';
     } else if(st === 'both'){
-      suspectBadge = '<span class="suspect-badge dc" title="'+escapeHtml(v.suspect_reason||t('数据中心/云主机网络且浏览量畸高，疑似数据采集/抓取'))+'">'+t('疑似爬虫/抓取')+'</span>';
+      suspectBadge = '<span class="suspect-badge dc" title="'+escapeHtml(suspectReasonText(v)||t('数据中心/云主机网络且浏览量畸高，疑似数据采集/抓取'))+'">'+t('疑似爬虫/抓取')+'</span>';
     } else {
-      suspectBadge = '<span class="suspect-badge" title="'+escapeHtml(v.suspect_reason||t('单访客浏览量畸高，疑似爬虫'))+'">'+t('浏览量畸高')+'</span>';
+      suspectBadge = '<span class="suspect-badge" title="'+escapeHtml(suspectReasonText(v)||t('单访客浏览量畸高，疑似爬虫'))+'">'+t('浏览量畸高')+'</span>';
     }
   }
   var h = '<tr class="visitor-row'+(suspect?' is-suspect':'')+'" '+click+'>'+
@@ -1321,7 +1339,7 @@ function buildVisitorRow(v, i){
     '<td>'+isp+'</td>'+
     '<td>'+region+'</td>'+
     '<td class="right">'+fmtNum(v.pv)+'</td>'+
-    '<td class="right mono">'+((typeof v.duration_total==='number')?escapeHtml(fmtDuration(v.duration_total)):escapeHtml(v.duration_text||''))+'</td>'+
+    '<td class="right mono">'+escapeHtml(fmtDuration(Number(v.duration_total)||0))+'</td>'+
     '<td class="right mono" style="color:var(--muted)">'+v.last_time+'</td>'+
     '</tr>';
   if(hasActions){
@@ -1406,9 +1424,9 @@ function loadRecent(isLive){
           if(r.suspicious){
             var rst = r.suspect_type || '';
             if(rst === 'datacenter' || rst === 'both'){
-              rSuspect = '<span class="suspect-badge dc" title="'+escapeHtml(r.suspect_reason||t('数据中心/云主机网络，疑似数据采集/抓取'))+'">'+t('疑似数据采集')+'</span>';
+              rSuspect = '<span class="suspect-badge dc" title="'+escapeHtml(suspectReasonText(r)||t('数据中心/云主机网络，疑似数据采集/抓取'))+'">'+t('疑似数据采集')+'</span>';
             } else {
-              rSuspect = '<span class="suspect-badge" title="'+escapeHtml(r.suspect_reason||t('单访客浏览量畸高，疑似爬虫'))+'">'+t('浏览量畸高')+'</span>';
+              rSuspect = '<span class="suspect-badge" title="'+escapeHtml(suspectReasonText(r)||t('单访客浏览量畸高，疑似爬虫'))+'">'+t('浏览量畸高')+'</span>';
             }
           }
           html+='<tr class="visitor-row'+(r.suspicious?' is-suspect':'')+'"><td class="mono" style="color:var(--muted)">'+r.last_time+'</td>'+
@@ -1450,11 +1468,11 @@ function renderContent(d){
     }, true);
     applyChartTheme(c2);
   }
-  var c3=initChart('chartDevice2');
+  var c3=initChart('chartOs');
   if(c3){
     c3.setOption({
       tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},
-      series:[{type:'pie',radius:['42%','70%'],data:d.device.map(function(x){return {name:t(x.name),value:x.value};}),
+      series:[{type:'pie',radius:['42%','70%'],data:(d.os||[]).map(function(x){return {name:t(x.name),value:x.value};}),
         label:{color:pieLabelColor(),fontSize:11},itemStyle:pieBorder()}]
     }, true);
     applyChartTheme(c3);
@@ -1491,8 +1509,8 @@ function renderSources(d){
     applyChartTheme(c1);
   }
   renderRankTable('tblRefCat', cats.map(function(x){return {key:x.category,name:t(x.label),value:x.value};}),
-    t('来源类型'), function(v){return v;}, true, function(r){return filterAnchor('source', r.key, r.name);}, t('独立访客'));
-  renderRankTable('tblRef', d.referrer, t('来源域名'), function(v){return v;}, true,
+    t('来源类型'), function(v){return v;}, false, function(r){return filterAnchor('source', r.key, r.name);}, t('独立访客'));
+  renderRankTable('tblRef', d.referrer, t('来源域名'), function(v){return v;}, false,
     function(r){return filterAnchor('refdomain', r.name, r.name);}, t('独立访客'));
 }
 
@@ -1514,7 +1532,7 @@ function loadWorldMap(callback){
 }
 
 function renderGeo(d){ var P=chartPal();
-  var countries = d.countries || d.geo_tree || [];
+  var countries = d.countries || [];
   var hasData = countries && countries.length;
 
   // 世界地图
@@ -1608,7 +1626,7 @@ function renderGeo(d){ var P=chartPal();
     el.innerHTML='<tr><td class="empty">'+t('暂无地域数据')+'</td></tr>';
   }
 
-  renderGeoTree(d.geo_tree);
+  renderGeoTree(d.countries);
 }
 
 function renderGeoTree(tree){
@@ -1871,8 +1889,6 @@ function loadExportSetting(){
     .then(function(res){
       if(res && res.status){
         exportEnabled = !!res.export_enabled;
-        var chk=document.getElementById('exportEnabledChk');
-        if(chk) chk.checked = exportEnabled;
         applyExportUi();
       }
     }).catch(function(){});
@@ -1909,8 +1925,6 @@ applyI18n();
 applyThemeAttr();
 initRangeSelector();
 moveNavIsland();
-tickHudClock();                  // v1.9.1：首屏立即显示时钟，避免先闪 --:--:--
-setInterval(tickHudClock,1000);
 
 /* ---------------- 用户管理（v1.5.0 登录鉴权） ---------------- */
 function logout(){

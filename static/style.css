@@ -172,7 +172,8 @@ body.mode-site .back-all{display:inline-flex}
 /* === Acrylic Card / KPI === */
 .section{margin-bottom:20px}
 .section h2{font-size:16px;color:var(--text);margin:0 0 12px;font-weight:600;letter-spacing:.02em}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:12px}
+@media(max-width:1280px){.kpis{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
 .kpi{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:18px 20px;
@@ -180,7 +181,9 @@ body.mode-site .back-all{display:inline-flex}
   transition:background var(--t),box-shadow var(--t),transform var(--t)}
 .kpi:hover{background:var(--panel2-glass);transform:translateY(-2px);box-shadow:var(--shadow-hover)}
 .kpi .label{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
-.kpi .val{font-size:28px;font-weight:700;color:var(--text);margin:5px 0 3px;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi .val{font-size:26px;font-weight:700;color:var(--text);margin:5px 0 3px;line-height:1.15;
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1280px){.kpi .val{font-size:22px}}
 .kpi .chg{font-size:11px;font-weight:600}
 .kpi .chg.up{color:var(--up)} .kpi .chg.down{color:var(--down)} .kpi .chg.flat{color:var(--faint)}
 .kpi .sub{color:var(--faint);font-size:11px;margin-top:2px}

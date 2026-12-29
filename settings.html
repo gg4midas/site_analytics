@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>设置中心 · Site Analytics</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234a9d9a'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' fill='white' text-anchor='middle'%3ESA%3C/text%3E%3C/svg%3E">
-<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='light'?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
+<script nonce="__CSP_NONCE__">try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='light'?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
 <link rel="stylesheet" href="static/settings.css?v=__VER__">
 </head>
 <body>
@@ -144,6 +144,17 @@
       <div class="s-h">
         <h2 data-i18n="屏蔽访客">屏蔽访客</h2>
         <p data-i18n="机房 / 数据中心流量会自动软屏蔽（原始数据保留、统计排除）；此处可按关键词查找并恢复误判访客。列表按屏蔽时间倒序，最多显示最近 300 条匹配结果。">机房 / 数据中心流量会自动软屏蔽（原始数据保留、统计排除）；此处可按关键词查找并恢复误判访客。列表按屏蔽时间倒序，最多显示最近 300 条匹配结果。</p>
+      </div>
+      <div class="s-card">
+        <h3 data-i18n="手动屏蔽">手动屏蔽</h3>
+        <p class="s-note" data-i18n="确认异常爬虫后，可按完整访客 ID 软屏蔽：原始事件保留、统计排除，可随时在下方列表恢复。">确认异常爬虫后，可按完整访客 ID 软屏蔽：原始事件保留、统计排除，可随时在下方列表恢复。</p>
+        <div class="s-row">
+          <input id="blockVisitorId" type="text" autocomplete="off" placeholder="完整访客 ID" data-i18n-attr="placeholder:完整访客 ID">
+          <input id="blockSite" type="text" autocomplete="off" placeholder="站点（可选，留空=全部站点）" data-i18n-attr="placeholder:站点（可选，留空=全部站点）">
+          <input id="blockReason" type="text" autocomplete="off" placeholder="原因（可选）" data-i18n-attr="placeholder:原因（可选）">
+          <button class="s-btn" id="btnBlockVisitor" type="button" data-i18n="屏蔽该访客">屏蔽该访客</button>
+          <span id="blockResult" class="s-res"></span>
+        </div>
       </div>
       <div class="s-card">
         <div class="s-row">

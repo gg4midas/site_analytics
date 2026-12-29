@@ -22,9 +22,9 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 - **Warm-light / dark-console dual theme**: light mode uses warm cream `#faf8f5` + teal `#4a9d9a`, 16px white cards with soft dual-layer shadows, terracotta `#c17767` / honey `#e8b86d` accents; dark mode follows the dashboard-charts console style (`#030712` page, `#111827` cards, `#2563eb` primary, `#3b82f6` nav accent, 12px cards / 8px buttons). One-click persisted theme switch with theme-matched ECharts palette.
 - **Real-visitor metrics**: PV, unique visitors (UV), sessions, bounce rate, average time on site, pages per visitor.
 - **Dimension analysis**: Top pages, referrer domains, device distribution, browser distribution, OS distribution.
-- **Real-time monitoring**: Recent visitor flow, dashboard polls and refreshes every 5 seconds.
+- **Real-time monitoring**: Recent visitor flow (last 5 / 10 / 30 minutes), dashboard polls and refreshes every 15 seconds.
 - **Visitor geography (optional)**: Country / region distribution + city TOP, with flags; can also identify ISP/operator (ASN).
-- **Time ranges**: Last 1 day / 7 days / 30 days, aggregated by day.
+- **Time ranges**: today / yesterday / last 2, 7, 14, 28, 60, 90 days / custom range / months with data; hourly buckets for a single day or ≤48h, daily otherwise.
 - **Site management**: Manually add sites; auto-generates the instrumentation snippet that already includes the per-site deploy token, one-click copy; supports deregistering (preserves already-collected events).
 - **Settings center (standalone page `/settings`)**: manage sites and embed codes, deploy tokens, retention / timezone / lead-visitor rules, data compliance (CSV export switch, per-visitor deletion), blocked visitors, users and account security in one place; reachable from the gear button and the avatar menu.
 - **Two-level navigation with desktop sidebar (all-sites preview → site detail)**: the landing screen is “Your Websites”; desktop shows a fixed 224px left sidebar (All Sites / Overview / Visitors / Content / Performance / Sources / Realtime / Settings / Account), which collapses into a top tab bar on narrow screens. Site order follows the Settings center (Sites & Tracking). **Routing**: `#sites` for the landing screen, `#site=<site>&tab=<tab>` for deep links; tab switches use `replaceState`, sidebar “All Sites” / brand returns to `#sites`, “Settings” jumps to `/settings#sites`, “Account” to `/settings#account`.
@@ -41,14 +41,13 @@ The analytics dashboard (`index.html`) is a single-page console. The top bar let
 
 | Module | Content |
 |--------|---------|
-| Overview | Core KPIs: PV / UV / sessions / bounce rate / avg. time on site, visit trend, visit depth, new vs. returning visitors, device distribution |
+| Overview | 7 KPIs (PV / UV / sessions / pages per visitor / avg. time / bounce rate / online now), visit trend with previous-period overlay and peak/avg/low, visit depth, sites & subdomains, new vs. returning, device distribution, landing pages TOP, exit pages TOP, avg. dwell TOP |
 | Visitors | Visitor details (source, device/browser, ISP, region, time on site, last active), potential target visitors and suspected bot / data-collection flags |
-| Content | Top pages, top landing pages, top exit pages, top pages by avg. time on site |
+| Content | Browser distribution, OS distribution, all top pages (by views) |
 | Performance | Front-end performance samples (FCP / LCP / TTFB / CLS / Speed Index) |
-| Sources | Source-type distribution, top source domains |
-| Geography | World map + country/region ranking + city TOP (requires GeoIP enabled) |
-| Real-time | Visitor flow for last 5 / 10 / 30 minutes, polls every 5 seconds |
-| Site Management | Add/remove sites, generate snippet, set data-retention period, manage blocked visitors |
+| Sources | Source types (chart + number table), top source domains; geography is merged here: world map, country/region ranking, country → city detail (requires GeoIP) |
+| Real-time | Visitor flow for last 5 / 10 / 30 minutes, polls every 15 seconds |
+| Settings center | Sites & tracking (add/remove/reorder/tokens), data & retention (retention / timezone / lead rules), data compliance (CSV export switch, per-visitor deletion), blocked visitors (manual block + search & restore), users, account security |
 
 
 | All-sites landing (warm light) | Site detail · Overview (warm light) |

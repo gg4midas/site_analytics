@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.11.6"
+VERSION = "1.11.7"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -151,19 +151,18 @@ LISTEN_BACKLOG = _env_int('SA_LISTEN_BACKLOG', 128)
 CLEANUP_BATCH = _env_int('SA_CLEANUP_BATCH', 20000)  # 过期事件分批删除的每批条数
 
 # ======================== P1 应用层安全响应头（单点追加于 Handler.end_headers）=======================
-# CSP 必须保留 script-src/style-src 的 'unsafe-inline'：登录页 _LOGIN_HTML 有 inline <script>/<style>，
-# index.html 与 static/app.js 含大量 on*= 内联事件；去掉会拦掉登录脚本并破坏 verify_xss_e2e。
+# v1.11.7：script-src 改为 'self' + 每次响应随机 nonce（HTML 壳与登录页的内联脚本带 nonce="__CSP_NONCE__"），
+# 已移除 index.html 的 6 处内联 onchange；style-src 仍保留 'unsafe-inline'（页面大量使用 style 属性）。
 # 禁止 upgrade-insecure-requests / block-all-mixed-content / default-src 'none'（本地 http 直连回归会挂）。
 _SECURITY_HEADERS = (
     ('X-Content-Type-Options', 'nosniff'),
     ('Referrer-Policy', 'strict-origin-when-cross-origin'),
     ('X-Frame-Options', 'SAMEORIGIN'),
-    ('Content-Security-Policy',
-     "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-     "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-     "connect-src 'self'; object-src 'none'; base-uri 'self'; "
-     "form-action 'self'; frame-ancestors 'self'"),
+    ('Content-Security-Policy', None),   # 实际值由 end_headers() 按 _CSP_TEMPLATE + nonce 生成
 )
+_CSP_TEMPLATE = ("default-src 'self'; script-src %s; style-src 'self' 'unsafe-inline'; "
+                 "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
+                 "base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 SECURE_COOKIE_ENV = 'SA_SECURE_COOKIE'
 CSRF_STRICT_ENV   = 'SA_CSRF_STRICT'
 
@@ -2537,7 +2536,7 @@ class StatEngine(object):
                 'pages': pages, 'referrer': referrer, 'sources': sources,
                 'subdomains': subdomains,
                 'device': device, 'browser': browser, 'os': os_dist,
-                'geo_tree': geo_tree, 'countries': geo_tree,
+                'countries': geo_tree,
                 'geo_enabled': self.geo_enabled(),
                 'maxminddb_available': self.maxminddb_available(),
                 # 新增指标
@@ -2612,9 +2611,6 @@ class StatEngine(object):
             return {'pv': pv, 'uv': uv, 'bounce': round(100.0 * bounced / sess, 1) if sess else 0,
                     '_sess': sess, '_bounced': bounced}
 
-        def pub(d):
-            return {'pv': d['pv'], 'uv': d['uv'], 'bounce': d['bounce']}
-
         items = []
         acc = {'cur': [0, 0, 0, 0], 'today': [0, 0, 0, 0],
                'yesterday': [0, 0, 0, 0], 'last7': [0, 0, 0, 0]}   # pv, uv, sess, bounced
@@ -2625,18 +2621,65 @@ class StatEngine(object):
 
         try:
             with self._conn_cursor() as c:
-                for meta in self.list_sites()[:60]:
-                    root = meta.get('site') or ''
-                    if not root:
-                        continue
+                metas = [m for m in self.list_sites()[:60] if (m.get('site') or '')]
+                root_subs = {}
+                all_subs = []
+                for meta in metas:
+                    root = meta['site']
                     subs = self._sites_under_root(root) or [root]
+                    root_subs[root] = subs
+                    for s in subs:
+                        if s not in all_subs:
+                            all_subs.append(s)
+
+                # v1.11.7：今天/昨天/过去7天 三个固定窗口改为「一次 GROUP BY site」，
+                # 取代逐站 3×2 次查询；汇总口径不变（各站 UV 相加），每站不再返回固定窗口字段
+                def win_by_site(s, e):
+                    if not all_subs:
+                        return {}
+                    _ph = ','.join('?' * len(all_subs))
+                    rows = c.execute(
+                        "SELECT site, COUNT(*), COUNT(DISTINCT visitor), COUNT(DISTINCT session) "
+                        "FROM visible_events WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<? "
+                        "GROUP BY site" % _ph,
+                        tuple(all_subs) + (s, e)).fetchall()
+                    br = dict((r[0], r[1] or 0) for r in c.execute(
+                        "SELECT site, COUNT(*) FROM (SELECT site, session FROM visible_events "
+                        "WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<? "
+                        "GROUP BY site, session HAVING COUNT(*)=1) GROUP BY site" % _ph,
+                        tuple(all_subs) + (s, e)).fetchall())
+                    out = {}
+                    for site, pv, uv, sess in rows:
+                        b = br.get(site, 0)
+                        out[site] = {'pv': pv or 0, 'uv': uv or 0, '_sess': sess or 0,
+                                     '_bounced': b,
+                                     'bounce': round(100.0 * b / sess, 1) if sess else 0}
+                    return out
+
+                def agg_win(m, subs):
+                    a = {'pv': 0, 'uv': 0, '_sess': 0, '_bounced': 0}
+                    for s in subs:
+                        d = m.get(s)
+                        if d:
+                            a['pv'] += d['pv']; a['uv'] += d['uv']
+                            a['_sess'] += d['_sess']; a['_bounced'] += d['_bounced']
+                    a['bounce'] = round(100.0 * a['_bounced'] / a['_sess'], 1) if a['_sess'] else 0
+                    return a
+
+                m_today = win_by_site(today_start, max(now_ms, today_start + 1))
+                m_yday = win_by_site(yday_start, today_start)
+                m_7d = win_by_site(week_start, max(now_ms, week_start + 1))
+
+                for meta in metas:
+                    root = meta['site']
+                    subs = root_subs[root]
                     ph = ','.join('?' * len(subs))
                     sp = tuple(subs)
                     w_cur = win_stat(c, ph, sp, start_ms, end_ms)
-                    w_today = win_stat(c, ph, sp, today_start, max(now_ms, today_start + 1))
-                    w_yday = win_stat(c, ph, sp, yday_start, today_start)
-                    w_7d = win_stat(c, ph, sp, week_start, max(now_ms, week_start + 1))
-                    _acc('cur', w_cur); _acc('today', w_today); _acc('yesterday', w_yday); _acc('last7', w_7d)
+                    _acc('cur', w_cur)
+                    _acc('today', agg_win(m_today, subs))
+                    _acc('yesterday', agg_win(m_yday, subs))
+                    _acc('last7', agg_win(m_7d, subs))
                     tpv = [0] * len(buckets)
                     tuv = [0] * len(buckets)
                     if buckets:
@@ -2661,7 +2704,6 @@ class StatEngine(object):
                                 tuv[idx] = u or 0
                     item = {'site': root, 'label': meta.get('label') or '',
                             'pv': w_cur['pv'], 'uv': w_cur['uv'], 'bounce': w_cur['bounce'],
-                            'today': pub(w_today), 'yesterday': pub(w_yday), 'last7': pub(w_7d),
                             'trend': tpv, 'trend_uv': tuv}
                     items.append(item)
         except Exception as e:
@@ -3128,7 +3170,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>登录 · 站点流量统计</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234a9d9a'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' fill='white' text-anchor='middle'%3ESA%3C/text%3E%3C/svg%3E">
-<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
+<script nonce="__CSP_NONCE__">try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sa_theme')==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -3201,7 +3243,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
   <div class="msg" id="msg"></div>
   <div class="hint"><span id="hint-reg" data-i18n="自助注册需管理员审核启用后才能登录。">自助注册需管理员审核启用后才能登录。</span><span id="hint-closed" style="display:none" data-i18n="自助注册已关闭，请联系管理员开通账号。">自助注册已关闭，请联系管理员开通账号。</span><br><span data-i18n="登录会话有效期 7 天，退出登录后立即失效。">登录会话有效期 7 天，退出登录后立即失效。</span></div>
 </div>
-<script>
+<script nonce="__CSP_NONCE__">
 var mode='login';
 /* 服务端注入（v1.8.6）：reg = 是否开放自助注册（SA_ALLOW_REGISTER）。下面这行会被整体替换。 */
 var SA_CONF={"reg":true};
@@ -3351,7 +3393,6 @@ class Handler(BaseHTTPRequestHandler):
             _close_tracked_db_conns()
 
     engine = None
-    token = DEFAULT_TOKEN
     deploy_key = ''      # 运行时由 main() 设为环境变量 SA_DEPLOY_KEY 的值（全局兜底令牌）
     require_key = False  # 运行时由 main() 设为环境变量 SA_REQUIRE_KEY == '1'（严格模式）
     www_root = None
@@ -3395,6 +3436,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def _send_html(self, html, code=200):
+        # v1.11.7：登录页内联脚本带 nonce="__CSP_NONCE__"，与 CSP script-src nonce 对应
+        html = html.replace('__CSP_NONCE__', self._csp_nonce())
         data = html.encode('utf-8')
         gz = False
         if len(data) >= GZIP_MIN_SIZE and self._accepts_gzip():
@@ -3442,13 +3485,19 @@ class Handler(BaseHTTPRequestHandler):
                 if len(_file_cache) < 64:   # P0-B：最多缓存 64 个静态文件，控制内存占用
                     _file_cache[key] = data
             # v1.6.0：__VER__ 占位符替换（index.html 注入版本号，配合 ?v= 精确破静态缓存）；
-            # ETag 纳入 VERSION——版本升级即使 index.html 本身未变也会 200 拉新，避免旧壳引用旧静态资源
+            # v1.11.7：HTML 壳额外注入每次随机 CSP nonce（内联脚本 nonce="__CSP_NONCE__"）
+            is_html = content_type.startswith('text/html')
             if replace_ver:
-                data = data.decode('utf-8').replace('__VER__', VERSION).encode('utf-8')
+                data = data.decode('utf-8').replace('__VER__', VERSION)
+                if is_html:
+                    data = data.replace('__CSP_NONCE__', self._csp_nonce()).encode('utf-8')
+                else:
+                    data = data.encode('utf-8')
             etag = ('"%s-%d-%d"' % (VERSION, size, mtime)) if replace_ver else ('"%d-%d"' % (size, mtime))
             # v1.7.1：静态资源 gzip（echarts.min.js 1MB → ~300KB），压缩结果按 (path,mtime,ver) 缓存只压一次；
             # gzip 响应 ETag 追加 -g 变体，与 identity 响应区分，避免 304 协商返回错误编码的缓存
-            if self._accepts_gzip() and len(data) >= GZIP_MIN_SIZE and self._compressible(content_type):
+            # v1.11.7：HTML 壳含每次随机 nonce，不走 gzip 缓存（否则缓存体携带旧 nonce 会被 CSP 拦截）
+            if not (replace_ver and is_html) and self._accepts_gzip() and len(data) >= GZIP_MIN_SIZE and self._compressible(content_type):
                 gkey = (path, size, mtime, VERSION if replace_ver else '')
                 gdata = _gzip_cache.get(gkey)
                 if gdata is None:
@@ -3464,7 +3513,8 @@ class Handler(BaseHTTPRequestHandler):
                          else 'public, max-age=%d' % cache_seconds)
             head = getattr(self, '_head_mode', False)
             inm = self.headers.get('If-None-Match', '')
-            if inm and inm == etag:
+            # v1.11.7：HTML 壳不做 304（每次随机 nonce，304 复用旧壳会导致内联脚本被新 CSP 拦截）
+            if inm and inm == etag and not (replace_ver and is_html):
                 self.send_response(304)
                 self.send_header('ETag', etag)
                 self.send_header('Cache-Control', cache_hdr)
@@ -3603,9 +3653,19 @@ class Handler(BaseHTTPRequestHandler):
             return xri
         return peer
 
+    def _csp_nonce(self):
+        """每个响应生成一次 CSP nonce（仅 HTML 壳与登录页需要）。"""
+        if not getattr(self, '_nonce_val', ''):
+            self._nonce_val = secrets.token_urlsafe(16)
+        return self._nonce_val
+
     def end_headers(self):
         # 所有响应出口的唯一收口点：只追加头，勿改已有头、勿写 wfile、勿调 send_response。
+        nonce = getattr(self, '_nonce_val', '')
         for _k, _v in _SECURITY_HEADERS:
+            if _k == 'Content-Security-Policy':
+                # HTML 壳/登录页用 nonce；其余响应无内联脚本，直接 script-src 'self'
+                _v = _CSP_TEMPLATE % (("'self' 'nonce-%s'" % nonce) if nonce else "'self'")
             self.send_header(_k, _v)
         return super().end_headers()
 

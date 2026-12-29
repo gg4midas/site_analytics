@@ -333,6 +333,24 @@
     }).catch(function () { toast(t('恢复失败'), true); });
   }
 
+  function blockVisitor() {
+    var vid = ($('blockVisitorId') && $('blockVisitorId').value || '').trim();
+    var site = ($('blockSite') && $('blockSite').value || '').trim();
+    var reason = ($('blockReason') && $('blockReason').value || '').trim();
+    var out = $('blockResult');
+    if (!vid) { if (out) out.textContent = t('请输入完整访客 ID'); return; }
+    req('/api/admin/block', { method: 'POST', body: { visitor: vid, site: site, reason: reason } }).then(function (j) {
+      if (j && j.status) {
+        if (out) out.textContent = t('已屏蔽 {n}', vid);
+        if ($('blockVisitorId')) $('blockVisitorId').value = '';
+        if ($('blockReason')) $('blockReason').value = '';
+        loadBlocked();
+      } else {
+        if (out) out.textContent = t('屏蔽失败：') + ((j && j.error) || t('未知错误'));
+      }
+    }).catch(function () { if (out) out.textContent = t('屏蔽失败'); });
+  }
+
   /* ---------------- 用户管理 ---------------- */
   function loadUsers() {
     req('/api/admin/users').then(function (j) {
@@ -470,6 +488,7 @@
     bindClick('btnSaveExport', saveExport);
     bindClick('btnDeleteVisitor', deleteVisitor);
     bindClick('btnBlockedSearch', loadBlocked);
+    bindClick('btnBlockVisitor', blockVisitor);
     var bq = $('blockedQ');
     if (bq) bq.addEventListener('keydown', function (e) { if (e.key === 'Enter') loadBlocked(); });
     var bl = $('blockedList');

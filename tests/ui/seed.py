@@ -1,0 +1,23 @@
+# -*- coding: utf-8 -*-
+import os, sys, sqlite3, datetime
+datadir = sys.argv[1]
+db = os.path.join(datadir, 'events.db')
+BJ = datetime.timezone(datetime.timedelta(hours=8))
+now = datetime.datetime.now(BJ)
+today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+conn = sqlite3.connect(db)
+rows = []
+def add(site, v, s, dt, path, typ='pageview', ref='', dur=0):
+    rows.append((site, v, s, int(dt.timestamp()*1000), typ, path, ref, dur))
+for i in range(10):
+    add('www.alpha-example.com', 'a%d' % (i % 3), 'sa%d' % (i % 3), today + datetime.timedelta(hours=1+i%8, minutes=i*4), '/p%d' % (i%4), 'pageview', 'https://www.google.com/')
+    add('www.alpha-example.com', 'a%d' % (i % 3), 'sa%d' % (i % 3), today + datetime.timedelta(hours=1+i%8, minutes=i*4+1), '/p%d' % (i%4), 'pagehide', '', 60+i*5)
+for d in (1,2,3):
+    add('beta-example.com', 'b%d' % d, 'sb%d' % d, today - datetime.timedelta(days=d) + datetime.timedelta(hours=12), '/', 'pageview', '')
+conn.executemany("INSERT INTO events(site,visitor,session,ts,type,path,ref,duration) VALUES(?,?,?,?,?,?,?,?)", rows)
+try:
+    conn.execute("INSERT OR REPLACE INTO sites(site,label,created,site_key) VALUES('alpha-example.com','Alpha Store',?,'')", (int(__import__('time').time()),))
+except Exception as e:
+    print('sites insert skipped:', e)
+conn.commit(); conn.close()
+print('seeded', len(rows))

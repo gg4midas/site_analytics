@@ -35,11 +35,11 @@ def main():
 
     # 0) 静态：头像菜单 = 设置中心 / 账户安全 / 退出登录（不再用「用户管理」泛指设置中心）
     html = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
-    check('menu_settings', 'data-act="settings"' in html and 'data-i18n="设置中心"' in html)
-    check('menu_account', 'data-act="account"' in html and 'data-i18n="账户安全"' in html)
+    check('menu_settings', 'data-act="settings-link"' in html and 'data-i18n="设置中心"' in html)
+    check('menu_account', 'data-act="settings-link" data-a1="#account"' in html and 'data-i18n="账户安全"' in html)
     check('menu_logout', 'data-act="logout"' in html and 'data-i18n="退出登录"' in html)
     check('menu_no_users_item', 'data-act="users"' not in html and 'data-act="mypwd"' not in html)
-    check('html_has_settings_link', 'data-act="open-settings"' in html)
+    check('html_has_settings_link', 'data-act="settings-link"' in html)
 
     # 1) 起服务 + 写事件（今天 10 点 3 次 PV / 2 位访客）
     port = free_port()
