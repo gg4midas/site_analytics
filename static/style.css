@@ -48,7 +48,8 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#app{max-width:1200px;margin:0 auto;padding:18px 24px 60px}
+/* 1248 = 1200 内容区 + 左右 24px 内边距，与 .topbar-in / 设置中心 .s-main 的内容区严格对齐 */
+#app{max-width:1248px;margin:0 auto;padding:18px 24px 60px}
 
 /* === 顶栏：全宽亚克力条（与设置中心 .s-top 一致），内容居中对齐 #app === */
 .topbar{position:sticky;top:0;z-index:20;height:56px;padding:0 24px;
@@ -63,9 +64,10 @@ a:hover{text-decoration:underline}
 .brand-text small{font-size:10px;color:var(--faint);font-weight:400}
 .spacer{flex:1}
 .ctrlbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+/* 用内描边代替 border：内部 select / 图标按钮与右侧 .icon-btn 同为 34px，避免 1px 盒高差 */
 .seg-group{display:inline-flex;align-items:center;height:var(--ctrl-h);min-width:0;
-  background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-.seg-group:focus-within{border-color:var(--accent)}
+  background:var(--panel);box-shadow:inset 0 0 0 1px var(--border);border-radius:12px;overflow:hidden}
+.seg-group:focus-within{box-shadow:inset 0 0 0 1px var(--accent)}
 .seg-group>select{appearance:none;-webkit-appearance:none;border:0;margin:0;height:100%;
   padding:0 28px 0 10px;max-width:230px;background:transparent;color:var(--text);font-size:13px;
   font-family:inherit;text-overflow:ellipsis;cursor:pointer;outline:none;
@@ -231,17 +233,6 @@ tr:hover td{background:var(--row-hover)}
 .pages-table td.cell-path{word-break:break-all}
 .filter-chip{display:inline-flex;align-items:center;gap:7px;background:rgba(0,120,212,.10);border:1px solid var(--accent);color:var(--text);font-size:12px;padding:3px 10px;border-radius:999px}
 .filter-chip b{color:var(--accent)}
-.inquiry-block{display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer}
-.inquiry-block:hover{border-color:var(--accent)}
-.inquiry-block.active{border-color:var(--up);background:rgba(16,124,16,.08)}
-.inquiry-left .inquiry-title{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
-.inquiry-left .inquiry-title .dot{width:9px;height:9px;background:var(--up)}
-.inquiry-left .inquiry-sub{color:var(--muted);font-size:12px;margin-top:4px}
-.inquiry-right{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
-.inquiry-right .inquiry-num{font-size:28px;font-weight:600;line-height:1;color:var(--up)}
-.inquiry-right .inquiry-unit{font-size:12px;color:var(--muted)}
-.inquiry-chip{display:inline-flex;align-items:center;gap:7px;background:rgba(16,124,16,.10);border:1px solid var(--up);color:var(--text);font-size:12px;padding:3px 10px;border-radius:999px}
-.inquiry-chip b{color:var(--up)}
 .ref{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
 .visitor-table{width:100%;border-collapse:collapse}
 .visitor-table th{padding:9px 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);font-weight:600;text-align:left}

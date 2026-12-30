@@ -46,9 +46,10 @@ a:hover{text-decoration:underline}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* 顶栏：与看板 .topbar 同规格 56px 亚克力条 */
-.s-top{position:sticky;top:0;z-index:20;height:56px;background:var(--topbar-glass);color:var(--text);
+.s-top{position:sticky;top:0;z-index:20;height:56px;padding:0 24px;background:var(--topbar-glass);color:var(--text);
   border-bottom:1px solid var(--border);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-.s-top-in{max-width:none;margin:0;padding:0 24px;height:100%;display:flex;align-items:center;justify-content:space-between;gap:16px}
+/* 与看板 .topbar-in 同基准：1200px 居中，功能键贴内容右缘，不因桌面隐藏品牌而跑到左侧 */
+.s-top-in{max-width:1200px;margin:0 auto;padding:0;height:100%;display:flex;align-items:center;justify-content:space-between;gap:16px}
 .s-brand{display:inline-flex;align-items:center;gap:10px;color:var(--text);text-decoration:none}
 .s-brand:hover{text-decoration:none}
 .s-logo{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;
@@ -56,7 +57,7 @@ a:hover{text-decoration:underline}
 .s-brand-txt{display:flex;flex-direction:column;line-height:1.2}
 .s-brand-txt b{font-size:14px;font-weight:600}
 .s-brand-txt small{font-size:10px;color:var(--faint);letter-spacing:.4px}
-.s-top-right{display:flex;align-items:center;gap:10px;font-size:12px}
+.s-top-right{display:flex;align-items:center;gap:10px;font-size:12px;margin-left:auto}
 .s-acct{display:inline-flex;align-items:baseline;gap:6px;color:var(--muted)}
 .s-acct b{color:var(--text);font-weight:600}
 .s-acct em{font-style:normal;font-size:11px;background:var(--panel3);padding:1px 6px;border-radius:999px}
@@ -185,7 +186,8 @@ input[type=number]{width:120px}
   .s-nav-i{border-left:0;border-bottom:2px solid transparent;height:auto;padding:7px 12px;margin:0}
   .s-nav-i.on{border-left-color:transparent;border-bottom-color:var(--accent)}
   .s-wrap{padding:14px}
-  .s-top-in{padding:0 14px}
+  .s-top{padding:0 14px}
+  .s-top-in{padding:0}
   .s-acct{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none !important}.s-btn:hover{transform:none}}

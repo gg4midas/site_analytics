@@ -669,7 +669,7 @@ Geographic distribution depends on the MaxMind GeoLite2 database and is **disabl
 | `GET  /api/stats?site=&days=` | login | Aggregated stats |
 | `GET  /api/sites/overview?range=` | login | All-sites overview: PV / UV and bucketed trend per site for the current range |
 | `GET  /api/recent?site=&limit=` | login | Recent events (real-time monitoring) |
-| `GET  /api/visitors?site=&days=&source=&refdomain=&inquiry=` | login | Visitor details (with suspect / inquiry counts; filterable by source, referrer domain, inquiry) |
+| `GET  /api/visitors?site=&days=&source=&refdomain=` | login | Visitor details (with suspect counts; filterable by source, referrer domain) |
 | `GET  /api/months?site=` | login | List of months with data for the site (dashboard month switch) |
 | `GET  /api/site` | login | Manually registered sites, labels, and per-site deploy tokens |
 | `GET  /api/export?site=&range=&type=visitors\|daily` | admin + export switch on | **CSV export (off by default, opt-in)**: `visitors` detail / `daily` summary; UTF-8 BOM, formula-injection guarded |

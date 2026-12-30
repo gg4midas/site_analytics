@@ -105,8 +105,19 @@ function waitPort(port, timeoutMs) {
     check('overview_kpi_7', ov.kpis === 7, ov.kpis);
     check('landing_exit_no_bars', ov.bars === 0, ov.bars);
     check('overview_no_dup_pages_table', ov.noTblPages, ov.noTblPages);
+    check('overview_no_hot_pages_card', !/热门页面/.test(await p.evaluate(() => document.getElementById('tab-overview').textContent)), '概览仍有热门页面');
     check('subdomain_title_no_lang', !/语言/.test(ov.subTitle), ov.subTitle.slice(0, 40));
+    const alignDash = await p.evaluate(() => ({
+      toolbarR: Math.round(document.querySelector('.toolbar').getBoundingClientRect().right),
+      cardR: Math.round(document.querySelector('#kpis .kpi:last-child').getBoundingClientRect().right),
+    }));
+    check('dashboard_topbar_aligned', Math.abs(alignDash.toolbarR - alignDash.cardR) <= 1, alignDash);
     check('device_chart_single', ov.deviceCharts === 1, ov.deviceCharts);
+
+    await p.click('#sidebar [data-act="nav-tab"][data-a1="visitors"]');
+    await p.waitForTimeout(500);
+    const noInquiry = await p.evaluate(() => !document.getElementById('inquiryCard') && !document.getElementById('inquiryChip'));
+    check('visitors_no_inquiry_feature', noInquiry, noInquiry);
 
     await p.click('#sidebar [data-act="nav-tab"][data-a1="content"]');
     await p.waitForTimeout(600);
@@ -157,6 +168,13 @@ function waitPort(port, timeoutMs) {
     check('settings_matches_dashboard', st.bg === lightDash.bg && st.card === lightDash.card && st.navW === 224,
       { st, lightDash });
     check('settings_manual_block_ui', st.blockForm, st.blockForm);
+    const alignSet = await p.evaluate(() => ({
+      topR: Math.round(document.querySelector('.s-top-right').getBoundingClientRect().right),
+      cardR: Math.round(document.querySelector('.s-card').getBoundingClientRect().right),
+    }));
+    check('settings_topbar_aligned', Math.abs(alignSet.topR - alignSet.cardR) <= 1, alignSet);
+    const noLead = await p.evaluate(() => !document.getElementById('leadPatterns') && !/潜在目标访客/.test(document.body.textContent));
+    check('settings_no_lead_rules', noLead, noLead);
 
     // ---- 英文模式：全站无可见中文 ----
     await p.evaluate(() => localStorage.setItem('sa_lang', 'en'));
@@ -195,6 +213,53 @@ function waitPort(port, timeoutMs) {
     await p.goto(BASE + '/settings#sites', { waitUntil: 'domcontentloaded' });
     await p.waitForTimeout(600);
     await scanChinese('settings');
+
+    // ---- 菜单与跳转逻辑：aria-expanded / 非法页签 / 未知站点 / viewer 回退 ----
+    await p.evaluate(() => localStorage.setItem('sa_lang', 'zh'));
+    await p.goto(BASE + '/#site=alpha-example.com&tab=overview', { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => document.body.classList.contains('mode-site'));
+    await p.waitForTimeout(400);
+    await p.click('#btnUserMenu');
+    const menuOpen = await p.evaluate(() => ({
+      shown: getComputedStyle(document.getElementById('userMenu')).display,
+      aria: document.getElementById('btnUserMenu').getAttribute('aria-expanded'),
+    }));
+    await p.click('#btnUserMenu');
+    const menuClosed = await p.evaluate(() => document.getElementById('btnUserMenu').getAttribute('aria-expanded'));
+    check('usermenu_aria_toggle', menuOpen.shown === 'block' && menuOpen.aria === 'true' && menuClosed === 'false',
+      { menuOpen, menuClosed });
+
+    await p.goto(BASE + '/#site=alpha-example.com&tab=not-a-tab', { waitUntil: 'domcontentloaded' });
+    await p.waitForTimeout(600);
+    const badTab = await p.evaluate(() => ({ hash: location.hash, tab: window.currentTab, shown: getComputedStyle(document.getElementById('tab-overview')).display }));
+    check('invalid_tab_fallback', badTab.tab === 'overview' && badTab.shown === 'block' && /tab=overview/.test(badTab.hash), badTab);
+
+    // 用 replaceState 注入未知站点深链（不触发 hashchange），再 reload 走首次加载分支
+    await p.evaluate(() => history.replaceState(null, '', location.pathname + '#site=unknown-site.invalid&tab=overview'));
+    await p.reload({ waitUntil: 'domcontentloaded' });
+    await p.waitForTimeout(800);
+    const badSite = await p.evaluate(() => ({ hash: location.hash, site: window.currentSite }));
+    check('unknown_site_fallback', badSite.site === 'alpha-example.com' && /site=alpha-example\.com/.test(badSite.hash), badSite);
+
+    // viewer 直访管理员区块 → 回退首个可见区块 #account
+    const viewer = await p.evaluate(() => fetch('/api/admin/users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'viewer1', password: 'viewer12345', role: 'viewer' })
+    }).then(r => r.json()));
+    check('viewer_created', viewer && viewer.status === true, viewer);
+    // 管理员会话先退出，再以 viewer 身份登录（/login 已登录会自动跳回首页）
+    await p.evaluate(() => fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }));
+    await p.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
+    await p.fill('#u', 'viewer1'); await p.fill('#p', 'viewer12345'); await p.click('#go');
+    await p.waitForURL(u => !u.pathname.includes('/login'), { timeout: 20000 });
+    await p.waitForFunction(() => window.currentUser && window.currentUser.role === 'viewer', { timeout: 15000 });
+    await p.goto(BASE + '/settings#sites', { waitUntil: 'domcontentloaded' });
+    await p.waitForTimeout(700);
+    const vNav = await p.evaluate(() => ({
+      hash: location.hash,
+      on: Array.from(document.querySelectorAll('.s-nav-i.on')).map(a => a.getAttribute('href')),
+    }));
+    check('viewer_settings_fallback', vNav.hash === '#account' && vNav.on[0] === '#account', vNav);
 
     // ---- 窄屏无溢出 ----
     await p.evaluate(() => localStorage.setItem('sa_lang', 'zh'));

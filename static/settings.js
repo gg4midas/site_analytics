@@ -176,7 +176,6 @@
       if (!j || !j.status) return;
       if ($('retentionDays')) $('retentionDays').value = j.retention_days;
       if ($('tzOffset')) $('tzOffset').value = j.timezone_offset;
-      if ($('leadPatterns')) $('leadPatterns').value = (j.lead_patterns || []).join('\n');
       if ($('exportEnabledChk')) $('exportEnabledChk').checked = !!j.export_enabled;
     }).catch(function () {});
   }
@@ -227,32 +226,6 @@
       }
     }).catch(function () { toast(t('保存失败'), true); });
   }
-  function saveLeadPatterns() {
-    var lines = ($('leadPatterns').value || '').split('\n');
-    req('/api/admin/settings', { method: 'POST', body: { lead_patterns: lines } }).then(function (j) {
-      var out = $('leadResult');
-      if (j && j.status) {
-        if (out) out.textContent = t('已保存设置。');
-        toast(t('已保存设置。'));
-      } else {
-        if (out) out.textContent = t('保存失败');
-        toast(t('保存失败：') + ((j && j.error) || t('未知错误')), true);
-      }
-    }).catch(function () { toast(t('保存失败'), true); });
-  }
-  function resetLeadPatterns() {
-    req('/api/admin/settings', { method: 'POST', body: { lead_patterns: [] } }).then(function (j) {
-      var out = $('leadResult');
-      if (j && j.status) {
-        if (out) out.textContent = t('已恢复默认设置。');
-        toast(t('已恢复默认设置。'));
-        loadSettings();
-      } else {
-        toast(t('保存失败：') + ((j && j.error) || t('未知错误')), true);
-      }
-    }).catch(function () { toast(t('保存失败'), true); });
-  }
-
   /* ---------------- 数据合规 ---------------- */
   function saveExport() {
     var on = !!($('exportEnabledChk') && $('exportEnabledChk').checked);
@@ -449,9 +422,25 @@
   function markNav() {
     var hash = (location.hash || '#sites').replace('#', '');
     var links = document.querySelectorAll('.s-nav-i');
+    var matched = false;
     for (var i = 0; i < links.length; i++) {
       var href = links[i].getAttribute('href') || '';
-      links[i].classList.toggle('on', href === '#' + hash);
+      var on = href === '#' + hash && links[i].offsetParent !== null;  // 仅可见项算命中
+      links[i].classList.toggle('on', on);
+      if (on) matched = true;
+    }
+    if (!matched) {
+      // viewer 直访管理员区块（或未知锚点）时回退到首个可见区块并同步 URL，避免空白页
+      for (var j = 0; j < links.length; j++) {
+        links[j].classList.remove('on');
+        if (links[j].offsetParent !== null) {
+          var target = links[j].getAttribute('href') || '#account';
+          try { history.replaceState(null, '', location.pathname + location.search + target); }
+          catch (e) { location.hash = target; }
+          links[j].classList.add('on');
+          break;
+        }
+      }
     }
   }
   function bindClick(id, fn) {
@@ -483,8 +472,6 @@
     bindClick('btnSaveRetention', saveRetention);
     bindClick('btnCleanup', cleanupNow);
     bindClick('btnSaveTz', saveTimezone);
-    bindClick('btnSaveLead', saveLeadPatterns);
-    bindClick('btnResetLead', resetLeadPatterns);
     bindClick('btnSaveExport', saveExport);
     bindClick('btnDeleteVisitor', deleteVisitor);
     bindClick('btnBlockedSearch', loadBlocked);

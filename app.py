@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.11.7"
+VERSION = "1.11.8"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -377,9 +377,6 @@ class StatEngine(object):
         self._load_geo(geo_db)
         self._load_asn(asn_db)
         self._init_db()
-        # 加载运行时可配置项：潜在目标访客规则、统计时区
-        self._inquiry_keywords = self.get_lead_patterns()
-        self._build_inquiry_patterns()
         self.reload_timezone()
 
     # ---------------- 日志 ----------------
@@ -902,57 +899,6 @@ class StatEngine(object):
         except Exception:
             return ''
         return ''
-
-    # ---------------- 潜在询盘访客识别 ----------------
-    # 命中关键词：访问 URL 含产品页或联系页（及其多语种变体）任一即视为潜在询盘客户
-    # 覆盖 英/法/德/意/荷/西 及 日/韩（罗马音常用形式）对应路径
-    _INQUIRY_PATH_KEYWORDS = (
-        # 英文
-        '/product', 'contact',
-        # 法文
-        'produit', 'contactez',
-        # 德文
-        'produkt', 'kontakt',
-        # 意大利文（prodott 前缀覆盖 prodotto/prodotti）
-        'prodott', 'contatti',
-        # 荷兰文
-        'producten',
-        # 西班牙文
-        'producto', 'contacto',
-        # 日文（罗马音 + 汉字/平假名原生形式）
-        'seihin', 'otoiawase', 'toiawase', '製品', 'お問い合わせ',
-        # 韩文（罗马音 + 谚文原生形式）
-        'jepum', 'munui', '제품', '문의',
-    )
-
-    def _is_potential_inquiry(self, paths):
-        """潜在询盘访客：访问 URL 含产品页或联系页（及其多语种变体）任一即命中。
-
-        命中关键词见 self._inquiry_keywords（可在站点管理后台自定义，支持 * 通配符），
-        覆盖 英/法/德/意/荷/西 及 日/韩 的 产品(product/produit/produkt/prodotto/
-        producto/seihin/jepum 等) 与 联系(contact/kontakt/contatti/contacto/
-        otoiawase/munui 等) 路径。子串匹配（不区分大小写，已做 URL 解码），因此
-        /fr/products、/de/produkte 等带语言前缀的链接同样命中；同一访客命中任一即
-        视为潜在询盘客户。
-        """
-        if not paths:
-            return False
-        for p in paths:
-            if self._inquiry_path_match(unquote(p or '').lower()):
-                return True
-        return False
-
-    def _inquiry_path_match(self, low_path):
-        """low_path 已 lower() 且 URL 解码。命中 self._inquiry_patterns 中任一即 True。
-        self._inquiry_patterns 元素为 (is_regex, pattern)：is_regex=True 时为已编译正则，
-        否则为小写子串。"""
-        for is_re, pat in getattr(self, '_inquiry_patterns', []):
-            if is_re:
-                if pat.search(low_path):
-                    return True
-            elif pat and pat in low_path:
-                return True
-        return False
 
     @staticmethod
     def _landing_refs_sql(ph):
@@ -1685,56 +1631,6 @@ class StatEngine(object):
         except Exception as e:
             self._log('scrub_legacy_pii ERROR: %s' % e)
             return 0
-
-    # ---------------- 潜在询盘（潜在目标访客）页面规则 ----------------
-    def get_lead_patterns(self):
-        """返回潜在目标访客判定用的路径模式列表（支持 * 通配符）。缺省回退到内置多语种关键词。"""
-        try:
-            conn = self._conn()
-            row = conn.execute("SELECT value FROM meta WHERE key='lead_patterns'").fetchone()
-            conn.close()
-            if row and row[0]:
-                lst = json.loads(row[0])
-                if isinstance(lst, list) and lst:
-                    return [str(x).strip() for x in lst if str(x).strip()]
-        except Exception:
-            pass
-        return list(StatEngine._INQUIRY_PATH_KEYWORDS)
-
-    def set_lead_patterns(self, patterns):
-        """保存潜在目标访客路径模式（列表或换行分隔字符串，支持 * 通配符）。空列表则恢复默认。"""
-        if patterns is None:
-            patterns = []
-        if isinstance(patterns, str):
-            patterns = patterns.split('\n')
-        lst = [str(x).strip() for x in patterns if str(x).strip()]
-        try:
-            conn = self._conn()
-            conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('lead_patterns', ?)",
-                         (json.dumps(lst, ensure_ascii=False),))
-            conn.commit(); conn.close()
-        except Exception as e:
-            self._log('set_lead_patterns ERROR: %s' % e)
-            return None
-        self._inquiry_keywords = lst if lst else list(StatEngine._INQUIRY_PATH_KEYWORDS)
-        self._build_inquiry_patterns()
-        with _stats_cache_lock:
-            _stats_cache.clear()   # 询盘规则影响访客页计数与来源归类，失效缓存（P1-3）
-        return self._inquiry_keywords
-
-    def _build_inquiry_patterns(self):
-        """将 self._inquiry_keywords 编译为 (is_regex, pattern) 列表。
-        含 * 视为通配符：转义其余字符后把 * 替换为 .* 并做正则子串匹配；否则按小写子串匹配。"""
-        self._inquiry_patterns = []
-        for kw in getattr(self, '_inquiry_keywords', []):
-            if '*' in kw:
-                try:
-                    rx = re.compile(re.escape(kw).replace('\\*', '.*'), re.I)
-                    self._inquiry_patterns.append((True, rx))
-                except Exception:
-                    self._inquiry_patterns.append((False, kw.lower()))
-            else:
-                self._inquiry_patterns.append((False, kw.lower()))
 
     # ---------------- 时区（自定义统计时区，默认东八区） ----------------
     def get_timezone_offset(self, default=8.0):
@@ -2721,7 +2617,7 @@ class StatEngine(object):
                 'sites': items, 'updated': int(time.time())}
 
     def get_visitors(self, site, days=30, range_str=None, visitor_limit=200, event_limit=3000,
-                     source=None, refdomain=None, inquiry=None, limit_cap=500):
+                     source=None, refdomain=None, limit_cap=500):
         """按访客聚合其动作序列（Clicky 风格访客会话）。source=来源类型(search/ai/social/link/direct)，refdomain=来源域名（host）。
         limit_cap：访客条数上限（API 默认 500；管理员 CSV 导出传更高上限）。"""
         try:
@@ -2736,10 +2632,10 @@ class StatEngine(object):
         visitor_limit = max(1, min(int(visitor_limit or 200), cap))
         event_limit = max(1, min(int(event_limit or 3000), 10000))
         if not site:
-            return {'visitors': [], 'total_visitors': 0, 'inquiry_count': 0, 'suspect_count': 0}
+            return {'visitors': [], 'total_visitors': 0, 'suspect_count': 0}
         sites = self._sites_under_root(site)
         if not sites:
-            return {'visitors': [], 'total_visitors': 0, 'inquiry_count': 0, 'suspect_count': 0}
+            return {'visitors': [], 'total_visitors': 0, 'suspect_count': 0}
         ph = ','.join('?' * len(sites))
         sp = tuple(sites)
         start_ms, end_ms, _, _ = self._parse_range(range_str, days)
@@ -2751,33 +2647,15 @@ class StatEngine(object):
                 "country_code, country_name, city, duration, site, isp, asn "
                 "FROM visible_events WHERE site IN (%s) AND type IN ('pageview','pagehide','perf') AND ts>=? AND ts<? ORDER BY ts DESC LIMIT ?" % ph,
                 sp + (start_ms, end_ms, event_limit)).fetchall()
-            # ===== 真实独立访客总数 / 询盘访客总数：全周期 SQL 统计，覆盖 3000 事件截断与 200 分页限制 =====
+            # ===== 真实独立访客总数：全周期 SQL 统计，覆盖 3000 事件截断与 200 分页限制 =====
             total_visitors = 0
-            inquiry_count_full = 0
             try:
-                # 询盘访客集合：与 _is_potential_inquiry 口径一致（URL 解码后子串/通配符匹配，含 CJK），全周期
-                dist_paths = conn.execute(
-                    "SELECT DISTINCT visitor, %s FROM visible_events WHERE site IN (%s) AND type='pageview' AND ts>=? AND ts<?" % (_CLEAN_PATH_SQL, ph),
-                    sp + (start_ms, end_ms)).fetchall()
-                inquiry_vis = set()
-                _seen = set()
-                for vid, p in dist_paths:
-                    k = (vid, p)
-                    if k in _seen:
-                        continue
-                    _seen.add(k)
-                    if self._inquiry_path_match(unquote(p or '').lower()):
-                        inquiry_vis.add(vid)
-                inquiry_count_full = len(inquiry_vis)
-
-                if source or refdomain or inquiry:
-                    # 仅统计满足筛选条件的独立访客（落地来源归属 + 询盘命中）
+                if source or refdomain:
+                    # 仅统计满足筛选条件的独立访客（落地来源归属）
                     matched = 0
                     for r in conn.execute(self._landing_refs_sql(ph),
                                        sp + (start_ms, end_ms)).fetchall():
                         vid = r[0]
-                        if inquiry and vid not in inquiry_vis:
-                            continue
                         cat, host = self.classify_source(r[1] or '', site)
                         if source and cat != source:
                             continue
@@ -2791,9 +2669,8 @@ class StatEngine(object):
                         sp + (start_ms, end_ms)).fetchone()[0] or 0
             except Exception as e:
                 self._log('get_visitors total_visitors ERROR: %s' % e)
-                # 降级：保留已初始化的计数（total_visitors / inquiry_count_full），
+                # 降级：保留已初始化的计数（total_visitors），
                 # 原代码引用尚未构建的 buckets 会触发 UnboundLocalError 进而整页访客为空并泄漏连接（P0-A）
-            inquiry_count = inquiry_count_full
             try:
                 conn.close()
             except Exception:
@@ -2913,8 +2790,6 @@ class StatEngine(object):
                     del p['last_ms']
                 b['pages_list'] = plist
                 b['pages_count'] = len(plist)
-                # 潜在询盘访客标识：访问过产品页 / 联系页等任一命中关键词即视为潜在询盘（OR 语义，见 _is_potential_inquiry）
-                b['is_inquiry'] = self._is_potential_inquiry(list(all_paths.keys()))
             # ===== 异常访客标注：多条件组合（支持多选）=====
             # 1) 单访客浏览量畸高：以全体访客 PV 中位数为基准，PV ≥ 中位数×倍数 且 ≥ 绝对下限。
             # 2) 数据中心/云主机/爬虫托管 ISP：命中已知 AS 号或组织名关键词。
@@ -2958,9 +2833,6 @@ class StatEngine(object):
                     b['suspicious'] = False
                     b['suspect_type'] = ''
                     b['suspect_reason'] = ''
-            # 仅看潜在询盘访客
-            if inquiry:
-                buckets = {k: b for k, b in buckets.items() if b.get('is_inquiry')}
             # 按最后活跃时间倒序，取前 N 个访客
             result = sorted(buckets.values(), key=lambda x: x['last_time'], reverse=True)[:visitor_limit]
             for b in result:
@@ -2974,13 +2846,13 @@ class StatEngine(object):
                 b.pop('pages', None)
                 b.pop('event_count', None)
                 b.pop('hide_pages', None)
-            return {'visitors': result, 'total_visitors': total_visitors, 'inquiry_count': inquiry_count,
+            return {'visitors': result, 'total_visitors': total_visitors,
                     'suspect_count': suspect_count,
                     'suspect_dc_count': suspect_dc_count,
                     'suspect_highpv_count': suspect_highpv_count}
         except Exception as e:
             self._log('get_visitors ERROR: %s' % e)
-            return {'visitors': [], 'total_visitors': 0, 'inquiry_count': 0, 'suspect_count': 0}
+            return {'visitors': [], 'total_visitors': 0, 'suspect_count': 0}
 
     @staticmethod
     def _fmt_duration(sec):
@@ -3909,9 +3781,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 days = self.engine.get_retention_days()
                 tz = self.engine.get_timezone_offset()
-                lp = self.engine.get_lead_patterns()
                 self._send_json({'status': True, 'retention_days': days,
-                                 'timezone_offset': tz, 'lead_patterns': lp,
+                                 'timezone_offset': tz,
                                  'export_enabled': self.engine.get_export_enabled()})
             except Exception as e:
                 self._send_json({'status': False, 'error': str(e)}, 500)
@@ -3924,14 +3795,11 @@ class Handler(BaseHTTPRequestHandler):
             range_str = query.get('range', [''])[0]
             source = query.get('source', [''])[0]
             refdomain = query.get('refdomain', [''])[0]
-            inquiry = query.get('inquiry', [''])[0]
             try:
                 recs = self.engine.get_visitors(site, days, range_str=range_str or None,
-                                                source=source or None, refdomain=refdomain or None,
-                                                inquiry=(inquiry in ('1', 'true', 'True')))
+                                                source=source or None, refdomain=refdomain or None)
                 self._send_json({'status': True, 'data': recs.get('visitors', []),
                                  'total_visitors': recs.get('total_visitors', 0),
-                                 'inquiry_count': recs.get('inquiry_count', 0),
                                  'suspect_count': recs.get('suspect_count', 0),
                                  'suspect_dc_count': recs.get('suspect_dc_count', 0),
                                  'suspect_highpv_count': recs.get('suspect_highpv_count', 0)})
@@ -3984,13 +3852,12 @@ class Handler(BaseHTTPRequestHandler):
                     site, days, range_str=range_str or None,
                     visitor_limit=5000, limit_cap=5000, event_limit=10000,
                     source=(query.get('source', [''])[0] or None),
-                    refdomain=(query.get('refdomain', [''])[0] or None),
-                    inquiry=(query.get('inquiry', [''])[0] in ('1', 'true', 'True')))
+                    refdomain=(query.get('refdomain', [''])[0] or None))
                 header = ['访客(Visitor)', '站点(Site)', '首次访问(First Seen)', '最近访问(Last Seen)',
                           '浏览量(PV)', '访问页数(Pages)', '停留秒(Duration s)', '设备(Device)',
                           '浏览器(Browser)', '系统(OS)', '国家/地区(Country)', '城市(City)',
                           '运营商(ISP)', 'ASN', '来路页(Referrer)', '落地页(Landing)',
-                          '潜在目标访客(Lead)', '疑似异常(Suspect)']
+                          '疑似异常(Suspect)']
                 rows = []
                 for v in recs.get('visitors', []):
                     pl = v.get('pages_list') or []
@@ -4000,7 +3867,7 @@ class Handler(BaseHTTPRequestHandler):
                                  v.get('duration_total', 0), v.get('device', ''), v.get('browser', ''),
                                  v.get('os', ''), v.get('country', ''), v.get('city', ''),
                                  v.get('isp', ''), v.get('asn', ''), v.get('referer', ''),
-                                 landing, '是' if v.get('is_inquiry') else '否',
+                                 landing,
                                  '是' if v.get('suspicious') else '否'])
                 self._send_csv('site_analytics_visitors_%s_%s.csv' % (fsite, ts),
                                _csv_text(header, rows))
@@ -4206,10 +4073,6 @@ class Handler(BaseHTTPRequestHandler):
                             resp['timezone_offset'] = off
                     except Exception as e:
                         resp['timezone_error'] = str(e)
-                if 'lead_patterns' in body:
-                    lp = self.engine.set_lead_patterns(body['lead_patterns'])
-                    if lp is not None:
-                        resp['lead_patterns'] = lp
                 if 'export_enabled' in body and body['export_enabled'] is not None:
                     v = body['export_enabled']
                     on = v is True or (isinstance(v, (int, float)) and v != 0) or \
@@ -4223,8 +4086,6 @@ class Handler(BaseHTTPRequestHandler):
                     resp['retention_days'] = self.engine.get_retention_days()
                 if 'timezone_offset' not in resp:
                     resp['timezone_offset'] = self.engine.get_timezone_offset()
-                if 'lead_patterns' not in resp:
-                    resp['lead_patterns'] = self.engine.get_lead_patterns()
                 if 'export_enabled' not in resp:
                     resp['export_enabled'] = self.engine.get_export_enabled()
                 self._send_json({'status': True, 'data': resp})

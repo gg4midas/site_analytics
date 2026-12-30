@@ -89,15 +89,22 @@ function chartPal(){
        tipBorder:'#e8e2d9',tipText:'#2b2a27',empty:'#6b6862'};
 }
 /* 顶栏账户下拉（v1.8 收纳：用户名 / 用户管理 / 改密码 / 退出） */
+function setUserMenuOpen(open){
+  var m = document.getElementById('userMenu');
+  if(!m) return;
+  m.style.display = open ? 'block' : 'none';
+  var btn = document.getElementById('btnUserMenu');
+  if(btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
 function toggleUserMenu(ev){
   if(ev){ ev.stopPropagation(); }
   var m = document.getElementById('userMenu');
   if(!m) return;
-  m.style.display = (m.style.display==='block') ? 'none' : 'block';
+  setUserMenuOpen(m.style.display !== 'block');
 }
 function closeUserMenu(){
   var m = document.getElementById('userMenu');
-  if(m && m.style.display!=='none') m.style.display='none';
+  if(m && m.style.display!=='none') setUserMenuOpen(false);
 }
 document.addEventListener('click', function(e){
   var m = document.getElementById('userMenu');
@@ -167,7 +174,6 @@ document.addEventListener('click', function(e){
     case 'logout': closeUserMenu(); logout(); break;
     case 'tab': switchTab(a1); break;
     case 'blocked-note': toggleBlockedNote(); break;
-    case 'inquiry': toggleInquiryFilter(); break;
     case 'export-visitors': exportCsv('visitors'); break;
     case 'export-daily': exportCsv('daily'); break;
     case 'perfdev': clickPerfDevice(a1, el); break;
@@ -529,7 +535,13 @@ function routeFromHash(initial){
   var r = parseHash();
   if(r.view === 'site' && r.site){
     if(siteKnown(r.site)){ enterSite(r.site, r.tab || 'overview', initial); return; }
-    if(initial && allSitesList.length){ enterSite(allSitesList[0], r.tab || 'overview', initial); return; }
+    if(initial && allSitesList.length){
+      // 未知站点深链回退到首个站点，并同步 URL，避免地址栏与视图不一致
+      var fallback = hashForSite(allSitesList[0], r.tab || 'overview');
+      replaceHash(fallback);
+      enterSite(allSitesList[0], r.tab || 'overview', initial);
+      return;
+    }
   }
   enterHome(initial);
 }
@@ -1246,16 +1258,12 @@ function renderVisitorsStatic(d){
 function loadVisitors(){
   if(!currentSite) return;
   var seq = nextSeq('visitors');
-  fetch(apiUrl('/api/visitors?site='+encodeURIComponent(currentSite)+getRangeParams()+getSourceParams()+getInquiryParams()))
+  fetch(apiUrl('/api/visitors?site='+encodeURIComponent(currentSite)+getRangeParams()+getSourceParams()))
     .then(function(r){return r.json();})
     .then(function(res){
       if(seq !== _reqSeq.visitors) return;
       safeCall(function(){
         if(!res.status) return;
-        if(typeof res.inquiry_count === 'number'){
-          var ic=document.getElementById('inquiryCount');
-          if(ic) ic.textContent = fmtNum(res.inquiry_count);
-        }
         var sc=document.getElementById('suspectChip');
         if(sc){
           if(res.suspect_count>0){
@@ -1799,24 +1807,6 @@ function getSourceParams(){
   return '';
 }
 
-// ===== 潜在目标访客筛选 =====
-var inquiryOnly = false;
-function getInquiryParams(){ return inquiryOnly ? '&inquiry=1' : ''; }
-function toggleInquiryFilter(){
-  inquiryOnly = !inquiryOnly;
-  var card = document.getElementById('inquiryCard');
-  if(card) card.classList.toggle('active', inquiryOnly);
-  renderInquiryChip();
-  safeCall(loadVisitors);
-}
-function renderInquiryChip(){
-  var chip = document.getElementById('inquiryChip');
-  if(!chip) return;
-  if(!inquiryOnly){ chip.style.display='none'; chip.innerHTML=''; return; }
-  chip.style.display='inline-flex';
-  chip.innerHTML = t('仅看：')+'<b>'+t('潜在目标访客')+'</b><span class="filter-x" title="'+t('清除筛选')+'" data-act="inquiry">×</span>';
-}
-
 function onWindowChange(){
   loadRecent(true);
 }
@@ -1830,8 +1820,12 @@ function moveNavIsland(){
   isl.style.width=btn.offsetWidth+'px';
   isl.style.transform='translateX('+btn.offsetLeft+'px)';
 }
+var VALID_TABS = ['overview','visitors','content','perf','sources','realtime'];
 function switchTab(tab){
+  // 非法页签深链回退到概览，避免空白页并同步 URL
+  if(VALID_TABS.indexOf(tab) === -1) tab = 'overview';
   currentTab=tab;
+  updateHashForTab(currentTab);
   updateSidebar();
   var btns=document.querySelectorAll('#nav button');
   for(var i=0;i<btns.length;i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-tab')===tab);
@@ -1896,7 +1890,7 @@ function loadExportSetting(){
 function exportCsv(type){
   if(!currentSite){ setTip(t('请先选择站点'), true); return; }
   var url = '/api/export?type='+encodeURIComponent(type)+'&site='+encodeURIComponent(currentSite)+getRangeParams();
-  if(type==='visitors'){ url += getSourceParams()+getInquiryParams(); }
+  if(type==='visitors'){ url += getSourceParams(); }
   fetch(apiUrl(url))
     .then(function(r){
       var ct = (r.headers.get('Content-Type')||'').toLowerCase();

@@ -195,31 +195,15 @@
       <div class="ct" data-i18n="页面平均停留时长 TOP（基于离开页上报时长）">页面平均停留时长 TOP（基于离开页上报时长）</div>
       <table id="tblDwell"></table>
     </div>
-    <div class="section card">
-      <div class="ct" data-i18n="热门页面">热门页面</div>
-      <div class="note" data-i18n="全站热门页面按访问量排序的完整榜单已移至「内容」页签。">全站热门页面按访问量排序的完整榜单已移至「内容」页签。</div>
-      <button class="mini" type="button" data-act="nav-tab" data-a1="content" data-i18n="查看全部热门页面">查看全部热门页面</button>
-    </div>
   </section>
 
   <!-- 访客 -->
   <section id="tab-visitors" style="display:none">
-    <div class="section card inquiry-block" id="inquiryCard" data-act="inquiry" title="点击仅查看潜在目标访客">
-      <div class="inquiry-left">
-        <div class="inquiry-title"><span class="dot"></span><span data-i18n="潜在目标访客">潜在目标访客</span></div>
-        <div class="inquiry-sub" data-i18n="访问 URL 含产品页（/product、/products 等）或联系页（contact 等）及其法/德/意/荷/西/日/韩多语种变体的访客，视为潜在目标访客">访问 URL 含产品页（/product、/products 等）或联系页（contact 等）及其法/德/意/荷/西/日/韩多语种变体的访客，视为潜在目标访客</div>
-      </div>
-      <div class="inquiry-right">
-        <div class="inquiry-num" id="inquiryCount">0</div>
-        <div class="inquiry-unit" data-i18n="位">位</div>
-      </div>
-    </div>
     <div class="section card">
       <div class="ct" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span data-i18n="访客会话">访客会话</span> <span class="pill" id="visitorCount"></span>
         <div class="ctrl"><select id="visitorSourceSel" data-act="visitor-source-change" data-i18n-attr="title:按来源筛选访客"><option value="" data-i18n="全部来源">全部来源</option></select></div>
         <span id="suspectChip" class="filter-chip" style="display:none;background:rgba(224,96,58,.12);border-color:rgba(224,96,58,.4);color:#e0603a"></span>
         <span id="filterChip" class="filter-chip" style="display:none"></span>
-        <span id="inquiryChip" class="inquiry-chip" style="display:none"></span>
         <button class="mini" id="btnExportVisitors" data-act="export-visitors" style="display:none" data-i18n="导出 CSV">导出 CSV</button>
       </div>
       <div id="visitorList"></div>
