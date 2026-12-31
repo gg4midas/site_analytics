@@ -182,6 +182,7 @@ document.addEventListener('click', function(e){
     case 'geo': toggleGeo(i); break;
     case 'filter': applyFilterFromEl(el); break;
     case 'clear-filter': clearFilter(); break;
+    case 'quick-block': quickBlockVisitor(a1, a2); break;
   }
 });
 
@@ -224,6 +225,35 @@ function suspectReasonText(v){
   if(ty === 'datacenter' || ty === 'both') parts.push(t('数据中心/云主机网络，疑似数据采集/抓取'));
   if(ty === 'high_pv' || ty === 'both') parts.push(t('单访客浏览量畸高，疑似爬虫'));
   return parts.join('；') || v.suspect_reason || '';
+}
+
+/* 一键屏蔽确认的数据采集访客（软屏蔽：原始事件保留、全站统计排除，可在设置中心恢复） */
+function quickBlockBtn(vid, stype){
+  if(!(currentUser && currentUser.role === 'admin')) return '';   // 动态行不在启动时的 .adm 隐藏范围内
+  var reason = (stype === 'high_pv') ? t('看板确认浏览量畸高，一键屏蔽')
+                                     : t('看板确认为数据采集/机房流量，一键屏蔽');
+  return '<button type="button" class="mini quick-block" data-act="quick-block" '
+       + 'data-a1="'+escapeHtml(vid)+'" data-a2="'+escapeHtml(stype||'')+'" '
+       + 'title="'+escapeHtml(t('一键屏蔽该数据采集访客（所有站点）'))+'">'+t('一键屏蔽')+'</button>';
+}
+function quickBlockVisitor(vid, stype){
+  if(!vid || !(currentUser && currentUser.role === 'admin')) return;
+  var reason = (stype === 'high_pv') ? t('看板确认浏览量畸高，一键屏蔽')
+                                     : t('看板确认为数据采集/机房流量，一键屏蔽');
+  fetch(apiUrl('/api/admin/block'), {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ visitor: vid, site: '', reason: reason })
+  }).then(function(r){ return r.json(); })
+    .then(function(res){
+      if(res && res.status){
+        setTip(t('已屏蔽访客 {n}，可在设置中心恢复', {n: shortId(vid)}));
+        if(currentTab === 'realtime') loadRecent(true);
+        else if(currentTab === 'visitors') loadVisitors();
+        else loadData(currentTab);
+      } else {
+        setTip(t('屏蔽失败：') + ((res && res.error) || t('未知错误')), true);
+      }
+    }).catch(function(e){ setTip(t('屏蔽失败：') + (e.message || e), true); });
 }
 
 function prevTip(v, fmt){
@@ -1338,6 +1368,7 @@ function buildVisitorRow(v, i){
     } else {
       suspectBadge = '<span class="suspect-badge" title="'+escapeHtml(suspectReasonText(v)||t('单访客浏览量畸高，疑似爬虫'))+'">'+t('浏览量畸高')+'</span>';
     }
+    suspectBadge += quickBlockBtn(v.visitor, st);
   }
   var h = '<tr class="visitor-row'+(suspect?' is-suspect':'')+'" '+click+'>'+
     '<td>'+expandIcon+'</td>'+
@@ -1442,7 +1473,7 @@ function loadRecent(isLive){
             '<td><span class="site-tag" title="'+escapeHtml(r.site||'')+'">'+escapeHtml(r.site||'—')+'</span></td>'+
             '<td class="cell-path mono">'+pageLink(r.site, r.current_path)+'</td>'+
             '<td>'+ref+'</td>'+
-            '<td><span class="tag '+devClass(r.device)+'">'+escapeHtml(r.device)+'</span></td>'+
+            '<td><span class="tag '+devClass(r.device)+'">'+escapeHtml(t(r.device))+'</span></td>'+
             '<td>'+risp+'</td>'+
             '<td>'+region+'</td>'+
             '<td class="right mono">'+fmtNum(r.pv)+' / '+fmtNum(r.pages_count)+'</td></tr>';

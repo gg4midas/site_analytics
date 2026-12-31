@@ -288,7 +288,7 @@
       h += '<tr><td class="mono" title="' + esc(b.visitor) + '">' + esc(String(b.visitor || '').slice(0, 18)) + '</td>'
         + '<td>' + esc(b.site || '—') + '</td>'
         + '<td>' + esc(b.isp || '—') + (b.asn ? ' <span class="s-tag">AS' + esc(b.asn) + '</span>' : '') + '</td>'
-        + '<td title="' + esc(b.reason) + '">' + esc(String(b.reason || '').slice(0, 42)) + '</td>'
+        + '<td title="' + esc(t(b.reason || '')) + '">' + esc(String(t(b.reason || '')).slice(0, 42)) + '</td>'
         + '<td class="mono">' + esc(fmtTime(b.created)) + '</td>'
         + '<td class="acts"><button class="s-mini" type="button" data-a="unblock" data-i="' + i + '">' + esc(t('恢复')) + '</button></td></tr>';
     }

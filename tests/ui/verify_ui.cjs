@@ -118,6 +118,18 @@ function waitPort(port, timeoutMs) {
     await p.waitForTimeout(500);
     const noInquiry = await p.evaluate(() => !document.getElementById('inquiryCard') && !document.getElementById('inquiryChip'));
     check('visitors_no_inquiry_feature', noInquiry, noInquiry);
+    const qbCount = await p.evaluate(() => document.querySelectorAll('.quick-block').length);
+    check('quick_block_visible_for_suspect', qbCount >= 1, qbCount);
+    if (qbCount >= 1) {
+      await p.click('.quick-block');
+      await p.waitForTimeout(700);
+      const blocked = await p.evaluate(() => fetch('/api/admin/blocked?limit=50').then(r => r.json()));
+      check('quick_block_adds_to_blocklist',
+        (blocked.data || []).some(b => b.visitor === 'hp-bot-01'),
+        (blocked.data || []).slice(0, 3));
+      const qbAfter = await p.evaluate(() => document.querySelectorAll('.quick-block[data-a1="hp-bot-01"]').length);
+      check('quick_block_removes_from_visitors', qbAfter === 0, qbAfter);
+    }
 
     await p.click('#sidebar [data-act="nav-tab"][data-a1="content"]');
     await p.waitForTimeout(600);
@@ -260,6 +272,13 @@ function waitPort(port, timeoutMs) {
       on: Array.from(document.querySelectorAll('.s-nav-i.on')).map(a => a.getAttribute('href')),
     }));
     check('viewer_settings_fallback', vNav.hash === '#account' && vNav.on[0] === '#account', vNav);
+    await p.goto(BASE + '/#site=alpha-example.com&tab=visitors', { waitUntil: 'domcontentloaded' });
+    await p.waitForTimeout(700);
+    const viewerQb = await p.evaluate(() => ({
+      suspect: document.querySelectorAll('.suspect-badge').length,
+      qb: document.querySelectorAll('.quick-block').length,
+    }));
+    check('viewer_no_quick_block', viewerQb.suspect >= 1 && viewerQb.qb === 0, viewerQb);
 
     // ---- 窄屏无溢出 ----
     await p.evaluate(() => localStorage.setItem('sa_lang', 'zh'));

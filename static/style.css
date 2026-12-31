@@ -148,6 +148,9 @@ body.mode-site .back-all{display:inline-flex}
 .mini:disabled{opacity:.45;cursor:default}
 .mini.danger{color:var(--down);border-color:var(--down)}
 .mini.danger:hover{background:var(--suspect-bg)}
+.mini.quick-block{margin-left:6px;padding:2px 7px;font-size:10px;border-radius:4px;
+  color:var(--down);border-color:var(--down);background:var(--suspect-bg);vertical-align:middle}
+.mini.quick-block:hover{background:var(--down);color:#fff}
 .custom-range{display:inline-flex;align-items:center;gap:6px;margin-left:8px;vertical-align:middle}
 .custom-range input[type=date]{background:var(--panel);color:var(--text);border:1px solid var(--border2);
   border-radius:2px;padding:0 8px;font-size:12.5px;height:var(--ctrl-h);font-family:inherit}

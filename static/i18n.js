@@ -368,7 +368,12 @@ var I18N_EN = {
   "已屏蔽 {n}": "Blocked {n}",
   "屏蔽失败": "Block failed",
   "屏蔽失败：": "Block failed: ",
-  "数据保留期与统计时区设置。": "Data retention period and statistics timezone settings."
+  "数据保留期与统计时区设置。": "Data retention period and statistics timezone settings.",
+  "一键屏蔽": "Block now",
+  "一键屏蔽该数据采集访客（所有站点）": "One-click soft-block this data-collection visitor (all sites)",
+  "已屏蔽访客 {n}，可在设置中心恢复": "Blocked visitor {n}; you can restore it in Settings",
+  "看板确认浏览量畸高，一键屏蔽": "Confirmed abnormally high pageviews from dashboard; one-click block",
+  "看板确认为数据采集/机房流量，一键屏蔽": "Confirmed data-collection / datacenter traffic from dashboard; one-click block"
 
 };
 /* 窄屏短标签（v1.8 顶栏）：时间范围下拉在 ≤760px 时用短文案，保证主控与工具条同排不换行 */
