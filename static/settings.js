@@ -80,7 +80,7 @@
     if (el) el.textContent = buildEmbedCode();
   }
 
-  /* ---------------- 站点与埋点 ---------------- */
+  /* ---------------- 站点与监控代码 ---------------- */
   function loadSites() {
     req('/api/site').then(function (j) {
       if (!j || !j.status) { toast((j && j.error) || t('加载失败'), true); return; }
@@ -92,7 +92,7 @@
     var el = $('siteList');
     if (!el) return;
     if (!managedSites.length) {
-      el.innerHTML = '<div class="s-empty">' + esc(t('还没有手动添加的站点。在上方添加或部署埋点后，访问过的域名会自动出现。')) + '</div>';
+      el.innerHTML = '<div class="s-empty">' + esc(t('还没有手动添加的站点。在上方添加或部署监控代码后，访问过的域名会自动出现。')) + '</div>';
       return;
     }
     var h = '';
@@ -107,7 +107,7 @@
         + (s.label ? '<span class="s-label">' + esc(s.label) + '</span>' : '') + badge + '</div>'
         + '<div class="s-item-sub">' + esc(sub) + '</div></div>'
         + '<div class="s-item-acts">'
-        + '<button class="s-mini" type="button" data-a="copy-key" data-i="' + i + '">' + esc(t('复制埋点代码')) + '</button>'
+        + '<button class="s-mini" type="button" data-a="copy-key" data-i="' + i + '">' + esc(t('复制监控代码')) + '</button>'
         + '<button class="s-mini" type="button" data-a="regen" data-i="' + i + '">' + esc(s.site_key ? t('重新生成令牌') : t('启用令牌')) + '</button>'
         + '<button class="s-mini" type="button" data-a="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + '>▲</button>'
         + '<button class="s-mini" type="button" data-a="down" data-i="' + i + '"' + (i === managedSites.length - 1 ? ' disabled' : '') + '>▼</button>'
@@ -123,7 +123,7 @@
     req('/api/site', { method: 'POST', body: { site: site, label: label } }).then(function (j) {
       if (!j || !j.status) { toast(t('添加失败：') + ((j && j.error) || t('未知错误')), true); return; }
       $('newSite').value = ''; $('newLabel').value = '';
-      toast(t('已添加 {n}，可用列表里的「复制埋点代码」嵌入网站。', j.site || site));
+      toast(t('已添加 {n}，可用列表里的「复制监控代码」嵌入网站。', j.site || site));
       loadSites();
     }).catch(function () { toast(t('添加失败'), true); });
   }
@@ -133,7 +133,7 @@
     var s = managedSites[i];
     if (!s) return;
     if (act === 'copy-key') {
-      copyText(buildEmbedCode(s.site_key || ''), t('已复制「{n}」的埋点代码', s.site));
+      copyText(buildEmbedCode(s.site_key || ''), t('已复制「{n}」的监控代码', s.site));
       return;
     }
     if (act === 'regen') {

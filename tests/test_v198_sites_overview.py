@@ -50,7 +50,7 @@ def main():
         check('js_has_' + fn, fn in appjs)
     check('js_hashchange', "addEventListener('hashchange'" in appjs)
     check('js_update_hash_for_tab', 'updateHashForTab(tab);' in appjs)
-    for k in ('你的网站', '所有站点', '返回所有站点', '站点与埋点设置',
+    for k in ('你的网站', '所有站点', '返回所有站点', '站点与监控代码设置',
               '合计', '报告', '当前', '暂无站点数据', '点击切换到该站点'):
         check('i18n_' + k, ("'%s'" % k) in i18n or ('"%s"' % k) in i18n)
     check('css_so_rules', '.so-summary' in css and '.so-site' in css and '.so-trend' in css and '.so-site.cur' in css)
@@ -122,7 +122,7 @@ def main():
         check('overview_fold_subdomains', 'example.com' in sites and sites['example.com']['pv'] == 3 and sites['example.com']['uv'] == 2, sites.get('example.com'))
         check('overview_other_site', 'other.org' in sites and sites['other.org']['pv'] == 1 and sites['other.org']['uv'] == 1, sites.get('other.org'))
         check('overview_no_www_key', 'www.example.com' not in sites and 'blog.example.com' not in sites)
-        # v1.9.13：首屏站点顺序跟随设置中心「站点与埋点」排序（不再按 PV 降序重排）
+        # v1.9.13：首屏站点顺序跟随设置中心「站点与监控代码」排序（不再按 PV 降序重排）
         c, raw = req('/api/site/reorder', 'POST', {'order': ['other.org', 'example.com']})
         check('reorder_api_ok', c == 200 and (json.loads(raw).get('status') is True), raw[:80])
         c, raw = req('/api/sites/overview?range=today')

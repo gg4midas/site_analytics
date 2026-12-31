@@ -1,5 +1,5 @@
 /*
- * 站点流量统计 · 埋点脚本（first-party, 无第三方依赖）
+ * 站点流量统计 · 监控代码（first-party, 无第三方依赖）
  * 嵌入方式（放在 </body> 前）：
  *   <script src="https://你的分析域名/tracker.js" data-site="example.com" defer></script>
  * 进阶：若脚本被 WP 缓存/合并插件本地化分发，推荐用「动态注入 loader」部署（见 tracker-loader.html
@@ -7,7 +7,7 @@
  *      看不到外部 src，因此不会本地化，也无需在每个站点的插件里配 exclude。
  *      也可手动指定上报端点：data-endpoint="https://你的分析域名/api/event"
  * 防盗用（可选，每站点独立）：每个站点在面板「添加站点」时自动获得一个部署令牌，
- *   嵌入时通过 data-id 注入即可启用校验（推荐直接用面板自动生成的埋点代码，已含 data-id）：
+ *   嵌入时通过 data-id 注入即可启用校验（推荐直接用面板自动生成的监控代码，已含 data-id）：
  *   <script src="https://你的分析域名/tracker.js" data-site="example.com" data-id="站点令牌" defer></script>
  *   令牌随每次上报带回，服务端校验通过才落库；未带/错误令牌的陌生站点上报将被拒绝。
  *   令牌写在公开 JS 中，仅能挡「直接打 endpoint / 陌生域名盗用」这类常见滥用，并可随时轮换/吊销。

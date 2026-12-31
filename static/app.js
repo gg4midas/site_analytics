@@ -1,6 +1,6 @@
 // site_analytics v1.6.0 app logic (split from index.html)
 var currentUser = null;
-/* 版本号：从自身脚本标签的 ?v=__VER__ 读取，用于生成带版本号的埋点代码（升级即失效旧缓存） */
+/* 版本号：从自身脚本标签的 ?v=__VER__ 读取，用于生成带版本号的监控代码（升级即失效旧缓存） */
 var SA_VER = (function(){
   try{
     var s=document.querySelector('script[src*="app.js"]');
@@ -466,7 +466,7 @@ function loadSites(){
           allSitesList = [];
           document.getElementById('selSite').innerHTML = '';
           enterHome(true);
-          setTip(t('暂无站点数据。请先在被统计网页中嵌入 tracker.js 埋点脚本，产生真实访问事件后数据会自动刷新。'));
+          setTip(t('暂无站点数据。请先在被统计网页中嵌入 tracker.js 监控代码，产生真实访问事件后数据会自动刷新。'));
         }
       });
     })

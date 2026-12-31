@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-站点流量统计（埋点版 / 不基于日志）
+站点流量统计（监控代码版 / 不基于日志）
 =====================================
 通过网页内嵌的轻量 JS 追踪脚本（tracker.js）主动上报真实访客行为，
 由真实浏览器执行，天然规避日志中爬虫 / 监控 / 回源等噪音。
@@ -12,11 +12,11 @@
 
 特性：
 - 零必需第三方依赖（仅 Python 标准库；GeoIP 为可选增强，需 maxminddb + GeoLite2）
-- 客户端埋点：PV / 独立访客 / 会话 / 跳出率 / 平均停留时长 / 设备 / 浏览器 / 来路
+- 客户端监控代码：PV / 独立访客 / 会话 / 跳出率 / 平均停留时长 / 设备 / 浏览器 / 来路
 - 访客地域分布（国家 / 城市，需配置 GeoLite2；缺失则自动禁用，不影响其它功能）
 - SQLite 事件存储，按天聚合
 - 公开上报端点（/api/event，CORS 开放）；看板与查询接口账号登录鉴权（admin / viewer 权限分级）
-- 部署令牌（可选）：每站点独立令牌由面板「添加站点」自动生成并注入埋点代码，服务端落库前校验；老站点可在面板「重新生成令牌」启用。也支持全局兜底令牌 SA_DEPLOY_KEY / --deploy-key 与严格模式 --require-key。
+- 部署令牌（可选）：每站点独立令牌由面板「添加站点」自动生成并注入监控代码，服务端落库前校验；老站点可在面板「重新生成令牌」启用。也支持全局兜底令牌 SA_DEPLOY_KEY / --deploy-key 与严格模式 --require-key。
 - 自动剔除 webdriver / 已知爬虫 UA
 - 反向代理下通过 X-Forwarded-For / X-Real-IP 还原真实访客 IP（仅采信可信代理发来的头，且取 XFF 最右一跳，防伪造）
 """
@@ -56,7 +56,7 @@ _gzip_cache = {}       # v1.7.1: key=(path,size,mtime,ver) -> gzip 字节缓存�
 GZIP_MIN_SIZE = 1024   # 小于 1KB 不压缩（压不动且有 CPU 开销）
 
 # 数据库连接兜底回收（v1.9.7）：异常路径上部分方法来不及 close（异常 traceback 与栈帧互引用，
-# 需等循环 GC 才释放），未提交事务会一直持有写锁 → 期间埋点写入撞 busy_timeout 被静默丢弃。
+# 需等循环 GC 才释放），未提交事务会一直持有写锁 → 期间监控代码写入撞 busy_timeout 被静默丢弃。
 # 按线程登记本线程开过的连接，请求/任务结束时统一关闭已打开连接（close 幂等，正常路径已关的无害）。
 _tls_db_conns = threading.local()
 
@@ -99,7 +99,7 @@ DEFAULT_PORT = 8899
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_TOKEN = ''
 # 版本（供控制台「关于 / 版本」选项读取；发布新版时请同步更新此值，并同步 sa-console.sh 的 CONSOLE_VER）
-VERSION = "1.11.9"
+VERSION = "1.11.10"
 
 # 单页停留时长上限（秒）：30 分钟。视作脚本/链接上报超时——单次停留或单访客总停留超过即截断，
 # 既防历史脏值（超数千小时）拉偏统计，也避免对单次访问给出不科学的超长停留。
@@ -113,7 +113,7 @@ MAX_BODY = 64 * 1024  # 请求体上限 64KB：防慢速/超大体请求占满�
 # 设计：零依赖单文件。口令 PBKDF2-HMAC-SHA256（10 万轮 + 每用户随机盐）；
 # 会话为服务端签发随机 sid 存 sessions 表，HttpOnly Cookie 下发（SameSite=Lax，7 天）。
 # 权限分级：admin（全部功能：站点管理/屏蔽/设置/用户管理）、viewer（只读看板）。
-# 首个注册用户自动成为管理员；/api/event、/tracker.js 与静态资源保持公开（埋点所需）。
+# 首个注册用户自动成为管理员；/api/event、/tracker.js 与静态资源保持公开（监控代码所需）。
 SESSION_TTL_DAYS = 7        # 登录会话有效期（天）
 PWD_MIN_LEN = 6             # 密码最小长度
 PBKDF2_ITERS = 100000       # PBKDF2 迭代次数
@@ -129,7 +129,7 @@ _FRESH_RATE_LIMIT = 3       # 每窗口每 IP 最多 fresh 次数
 
 def _env_int(name, default):
     """环境变量读整数：非法值或小于 1 一律回退默认。
-    误配 0/负值若钳制为 1，会把正常埋点几乎全部 429（一个页面会上报
+    误配 0/负值若钳制为 1，会把正常监控代码几乎全部 429（一个页面会上报
     pageview/pagehide/perf 多条），属静默数据丢失，故回退默认而非取下限。"""
     try:
         v = int(os.environ.get(name, str(default)) or default)
@@ -144,7 +144,7 @@ _EVENT_RATE_WINDOW = _env_int('SA_EVENT_RATE_WINDOW', 60)
 _EVENT_RATE_MAX = 10000                # 字典上限，防无界增长
 
 # HTTP 并发（P1-O1）：ThreadingHTTPServer 默认是「每连接一线程 + listen backlog 5」，
-# 埋点洪峰下 SYN 会被内核直接丢弃、tracker 又无重试队列 → 静默丢事件。
+# 监控代码洪峰下 SYN 会被内核直接丢弃、tracker 又无重试队列 → 静默丢事件。
 # 改为有界线程池 + 更大的 accept 队列；worker 数可用环境变量按机器规格调整。
 MAX_WORKERS = _env_int('SA_MAX_WORKERS', 32)   # 同时处理请求的最大线程数
 LISTEN_BACKLOG = _env_int('SA_LISTEN_BACKLOG', 128)
@@ -1678,7 +1678,7 @@ class StatEngine(object):
         """删除超过保留期的原始事件，返回删除条数。days=None 时取 meta 中的 retention_days。
 
         batch>0 时分批删除并在批间短暂 sleep，避免单条大 DELETE 长时间持有写锁，
-        否则并发埋点会撞 busy_timeout=5000 后被 add_event 吞掉（静默丢事件）。
+        否则并发监控代码会撞 busy_timeout=5000 后被 add_event 吞掉（静默丢事件）。
         """
         try:
             if days is None:
@@ -1697,7 +1697,7 @@ class StatEngine(object):
                     total += n
                     if n < batch:
                         break
-                    time.sleep(0.2)   # 让出写锁，保证埋点写入不被饿死
+                    time.sleep(0.2)   # 让出写锁，保证监控代码写入不被饿死
             else:
                 total = conn.execute("SELECT COUNT(*) FROM events WHERE ts < ?", (cutoff,)).fetchone()[0] or 0
                 conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
@@ -2609,7 +2609,7 @@ class StatEngine(object):
             pv, uv, sess, bounced = a
             return {'pv': pv, 'uv': uv, 'bounce': round(100.0 * bounced / sess, 1) if sess else 0}
 
-        # 顺序与设置中心「站点与埋点」列表一致（list_sites 已按用户自定义顺序排序；不再按 PV 重排）
+        # 顺序与设置中心「站点与监控代码」列表一致（list_sites 已按用户自定义顺序排序；不再按 PV 重排）
         return {'range_label': range_label, 'granularity': granularity,
                 'bucket_labels': [lbl for _, lbl in buckets],
                 'summary': {'range': pack(acc['cur']), 'today': pack(acc['today']),
@@ -3248,7 +3248,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
-        # 关闭 Nagle：头/体分两次 sendall 时，小响应（埋点回执几十字节）避免 ~40ms delayed ACK
+        # 关闭 Nagle：头/体分两次 sendall 时，小响应（监控代码回执几十字节）避免 ~40ms delayed ACK
         try:
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except Exception:
@@ -3256,7 +3256,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_one_request(self):
         # v1.9.7：每个请求结束（含异常）兜底关闭本线程遗留的 SQLite 连接，
-        # 避免异常路径未提交事务一直持有写锁（直到循环 GC）导致埋点写入静默失败。
+        # 避免异常路径未提交事务一直持有写锁（直到循环 GC）导致监控代码写入静默失败。
         try:
             return BaseHTTPRequestHandler.handle_one_request(self)
         except (BrokenPipeError, ConnectionResetError):
@@ -3298,7 +3298,7 @@ class Handler(BaseHTTPRequestHandler):
         if gz:
             self.send_header('Content-Encoding', 'gzip')
             self.send_header('Vary', 'Accept-Encoding')
-        # P0-F：仅公开上报端点 /api/event 需要跨域（浏览器埋点从任意站点回传）；
+        # P0-F：仅公开上报端点 /api/event 需要跨域（浏览器监控代码从任意站点回传）；
         #       其余查询接口默认不返回 Access-Control-Allow-Origin，避免任意第三方网页跨域读取统计/访客数据（隐私友好）
         if cors:
             self.send_header('Access-Control-Allow-Origin', cors)
@@ -4344,7 +4344,7 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     """有界线程池 + 更大的 accept backlog（P1-O1）。
 
-    ThreadingHTTPServer 默认 request_queue_size=5 且每连接起一个线程：埋点洪峰时
+    ThreadingHTTPServer 默认 request_queue_size=5 且每连接起一个线程：监控代码洪峰时
     超出的 SYN 直接被内核丢弃，而 tracker 无重试队列 → 事件永久丢失。
     """
 
@@ -4370,7 +4370,7 @@ class Server(ThreadingHTTPServer):
 def main():
     import argparse
     import errno
-    ap = argparse.ArgumentParser(description='站点流量统计（埋点版）')
+    ap = argparse.ArgumentParser(description='站点流量统计（监控代码版）')
     ap.add_argument('--host', default=DEFAULT_HOST, help='监听地址 (默认 127.0.0.1)')
     ap.add_argument('--port', type=int, default=DEFAULT_PORT, help='监听端口 (默认 8899)')
     ap.add_argument('--token', default=DEFAULT_TOKEN, help=argparse.SUPPRESS)  # 已废弃：v1.5.0 起账号登录；保留参数以兼容旧 systemd 单元
@@ -4509,7 +4509,7 @@ def main():
     if args.token:
         print('[提示] --token 已废弃（v1.5.0 起使用账号登录鉴权），该参数已被忽略。')
     print('=' * 60)
-    print('站点流量统计（埋点版）已启动')
+    print('站点流量统计（监控代码版）已启动')
     print('监听: %s:%d' % (args.host, args.port))
     print('数据目录: %s' % args.data_dir)
     if engine.geo_enabled():

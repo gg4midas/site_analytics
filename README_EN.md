@@ -26,7 +26,7 @@ By embedding a tiny JS snippet (`tracker.js`) into the pages you want to track, 
 - **Visitor geography (optional)**: Country / region distribution + city TOP, with flags; can also identify ISP/operator (ASN).
 - **Time ranges**: today / yesterday / last 2, 7, 14, 28, 60, 90 days / custom range / months with data; hourly buckets for a single day or ≤48h, daily otherwise.
 - **Site management**: Manually add sites; auto-generates the instrumentation snippet that already includes the per-site deploy token, one-click copy; supports deregistering (preserves already-collected events).
-- **Settings center (standalone page `/settings`)**: manage sites and embed codes, deploy tokens, retention / timezone / lead-visitor rules, data compliance (CSV export switch, per-visitor deletion), blocked visitors, users and account security in one place; reachable from the gear button and the avatar menu.
+- **Settings center (standalone page `/settings`)**: manage sites and monitoring code, deploy tokens, retention / timezone, data compliance (CSV export switch, per-visitor deletion), blocked visitors, users and account security in one place; reachable from the gear button and the avatar menu.
 - **Two-level navigation with desktop sidebar (all-sites preview → site detail)**: the landing screen is “Your Websites”; desktop shows a fixed 224px left sidebar (All Sites / Overview / Visitors / Content / Performance / Sources / Realtime / Settings / Account), which collapses into a top tab bar on narrow screens. Site order follows the Settings center (Sites & Tracking). **Routing**: `#sites` for the landing screen, `#site=<site>&tab=<tab>` for deep links; tab switches use `replaceState`, sidebar “All Sites” / brand returns to `#sites`, “Settings” jumps to `/settings#sites`, “Account” to `/settings#account`.
 - **SQLite event storage**, aggregated queries by day, single file easy to back up.
 - **Public reporting endpoint** (`/api/event`, CORS open); dashboard and query APIs are protected by **account login (v1.5.0+, admin / viewer roles)**.
@@ -387,7 +387,7 @@ server {
     listen 80;
     server_name analytics.example.com;   # change to your analytics domain
 
-    # ---- MUST be public: the tracking script, loaded by every visitor's browser ----
+    # ---- MUST be public: the monitoring code, loaded by every visitor's browser ----
     location = /tracker.js {
         proxy_pass http://127.0.0.1:8899;
         proxy_set_header Host $host;
@@ -658,7 +658,7 @@ Geographic distribution depends on the MaxMind GeoLite2 database and is **disabl
 
 | Endpoint | Auth | Notes |
 |----------|------|-------|
-| `GET  /tracker.js` | none | Returns the tracking script |
+| `GET  /tracker.js` | none | Returns the monitoring code |
 | `POST/GET /api/event` | none | Receives reported events (JSON / form / image beacon); rate-limited per client IP, returns 429 when over the limit |
 | `GET  /login` | none | Self-contained login page (register tab hidden unless `SA_ALLOW_REGISTER=1`) |
 | `POST /api/register` | none (disabled by default) | Register a new user. **Returns 403 by default**; requires `SA_ALLOW_REGISTER=1`. When enabled: the first registrant on an empty DB becomes admin and gets a session; everyone else is created as viewer with pending approval (`pending: true`, no session). IP rate-limited |

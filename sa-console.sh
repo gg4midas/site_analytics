@@ -32,7 +32,7 @@
 set -u
 
 # 控制台自身版本（与 app.py 的 VERSION 相互独立；发布新版时同步更新）
-CONSOLE_VER="1.11.9"
+CONSOLE_VER="1.11.10"
 
 # GitHub 仓库（用于版本检查 / 升级 / 回滚）
 GITHUB_REPO="gg4midas/site_analytics"
@@ -309,7 +309,7 @@ do_genkey() {
   echo "  2) 环境变量（推荐，写入 systemd 单元 Environment=SA_DEPLOY_KEY=$key）："
   echo "       SA_DEPLOY_KEY=$key"
   echo ""
-  echo "说明：每个站点的独立令牌由面板「站点管理」自动生成并显示在埋点代码里，复制即用。"
+  echo "说明：每个站点的独立令牌由面板「站点管理」自动生成并显示在监控代码里，复制即用。"
   echo "本命令生成的是可选的「全局兜底令牌」，任何站点都可使用。"
   echo ""
   echo "模式说明："
